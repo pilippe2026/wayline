@@ -1,4 +1,4 @@
-WAYLINE V1.0 – Votre voyage multidestinations, sans conflit.
+WAYLINE V1.1 – Votre voyage multidestinations, sans conflit.
 =============================================================
 
 Wayline assemble logements et trajets d'un voyage en plusieurs étapes, vérifie que
@@ -8,8 +8,8 @@ trois scénarios complets pour décider vite.
 PROTOTYPE : DONNÉES SIMULÉES
 Dans cette première version, les prix, horaires, gares et logements sont SIMULÉS à
 partir des distances réelles entre villes. Ils servent à tester l'expérience, pas à
-réserver. Les boutons « Chez le partenaire » ouvrent en revanche une vraie recherche
-(Booking.com, Google Vols, Omio, Google Maps).
+réserver. Les liens vers les offres ouvrent en revanche une vraie recherche, préremplie
+avec villes, dates et voyageurs (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps).
 
 CE DOSSIER EST L'APPLICATION COMPLÈTE
 Rien à installer, aucune commande à taper. Trois façons de l'ouvrir :
@@ -34,4 +34,4 @@ Pour passer d'un appareil à l'autre : Réglages > Mes données > « Enregistrer
 sauvegarde », puis sur l'autre appareil « Ouvrir une sauvegarde… ».
 
 NOUVEAUTÉS
-Voir NOUVEAUTES_V1.0.txt.
+Voir NOUVEAUTES_V1.1.txt (et NOUVEAUTES_V1.0.txt).

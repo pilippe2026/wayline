@@ -1,0 +1,20 @@
+WAYLINE V1.1 – LES OFFRES DU SCÉNARIO CHOISI
+Base : WAYLINE V1.0.
+
+1. VOIR LES OFFRES DEPUIS LES SCÉNARIOS
+   Onglet Scénarios : chaque carte a un bouton « Voir les offres ». Sur le scénario
+   choisi, la liste est ouverte d'office : chaque trajet et chaque logement, dans
+   l'ordre du voyage, avec ses liens.
+2. DES LIENS PRÉREMPLIS
+   Les liens ouvrent la vraie recherche avec les villes, les dates et le foyer :
+   - Logements : Booking.com (adultes, âge de chaque enfant, nombre de chambres)
+     et Airbnb (adultes, enfants, bébés). Airbnb en premier pour les appartements.
+   - Vols : Google Vols (trajet, date, nombre de voyageurs).
+   - Trains et cars : Rome2Rio (toutes les façons de faire le trajet, avec
+     réservation chez les opérateurs) et Trainline.
+   - Voiture : itinéraire Google Maps.
+3. PARTOUT OÙ L'ON EN A BESOIN
+   Les mêmes liens se trouvent dans « Sécuriser » et dans la fiche de chaque
+   trajet ou logement (appui sur la frise).
+Rappel : les prix affichés dans Wayline restent simulés ; ceux des partenaires
+sont réels.

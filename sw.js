@@ -1,7 +1,7 @@
 // Wayline : fonctionnement hors ligne.
 // Réseau d'abord (les mises à jour arrivent tout de suite), copie locale si pas de réseau.
-const CACHE = 'wayline-1.0.0-202611291340'
-const PRECACHE = ["./","./index.html","./styles.css?v=1.0.0","./js/data.js?v=1.0.0","./js/engine.js?v=1.0.0","./js/app.js?v=1.0.0","./manifest.webmanifest","./favicon.svg","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./apple-touch-icon.png"]
+const CACHE = 'wayline-1.1.0-202611291510'
+const PRECACHE = ["./","./index.html","./styles.css?v=1.1.0","./js/data.js?v=1.1.0","./js/engine.js?v=1.1.0","./js/app.js?v=1.1.0","./manifest.webmanifest","./favicon.svg","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./apple-touch-icon.png"]
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)))

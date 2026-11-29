@@ -315,3 +315,16 @@ small { color: var(--muted); font-size: .82rem; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--bad) 25%, transparent); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (max-width: 420px) { h1 { font-size: 1.75rem; } .onboard h1 { font-size: 2rem; } .kpis { min-width: 0; width: 100%; } .modes { grid-template-columns: repeat(2, 1fr); } .av { width: calc(33% - 8px); min-width: 96px; } }
+
+/* V1.1 : offres */
+.btn.offer { border-color: var(--brand); color: var(--brand); }
+.btn.ghost { border-style: dashed; color: var(--muted); font-weight: 600; }
+.offers { list-style: none; padding: 0; margin: 8px 0 4px; display: flex; flex-direction: column; gap: 8px; }
+.offers li { background: var(--paper); border-radius: 12px; padding: 10px; }
+.of-h { display: flex; gap: 10px; align-items: flex-start; }
+.of-h > div { flex: 1; min-width: 0; }
+.of-h b { display: block; font-size: .9rem; }
+.of-h small { display: block; font-size: .76rem; }
+.of-h > span { font-weight: 800; font-size: .88rem; white-space: nowrap; }
+.of-a { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.of-a .btn.sm { min-height: 34px; padding: 4px 10px; font-size: .82rem; }

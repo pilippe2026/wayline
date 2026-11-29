@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage), rien n'est envoyé à un serveur.
 'use strict'
 
-const VERSION = '1.0'
+const VERSION = '1.1'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -35,7 +35,7 @@ const modeIcon = (m) => ICON[m] || ICON.route
 /* ---------- État ---------- */
 const DEFAULT = () => ({ v: 1, onboarded: false, households: [], activeHh: null, prefs: { pace: 'equilibre', priority: 'confort', modes: { train: true, avion: true, bus: true, voiture: false } }, homeCity: 'paris', trips: [], tips: {} })
 let S = load()
-const R = { view: S.onboarded ? 'home' : 'onboard', tripId: null, tab: 'frise', sheet: null, ob: 0, draft: '', pendingCreate: null, openWhy: {}, dayIdx: null }
+const R = { view: S.onboarded ? 'home' : 'onboard', tripId: null, tab: 'frise', sheet: null, ob: 0, draft: '', pendingCreate: null, openWhy: {}, openOffers: {}, dayIdx: null }
 let editHh = null
 
 function load() {
@@ -294,10 +294,22 @@ function tabScenarios(t, hh) {
       ${s.bad + s.warn ? `<ul class="c-iss">${s.issues.filter((x) => x.level !== 'info').slice(0, 3).map((x) => `<li class="${x.level}">${esc(x.title)}</li>`).join('')}</ul>` : ''}
       <button class="link sm" data-act="why" data-k="${s.key}">Pourquoi ce choix&nbsp;?</button>
       ${R.openWhy['sc-' + s.key] ? `<p class="why">${esc(s.why)}</p>` : ''}
+      <button class="link sm" data-act="offers" data-k="${s.key}" aria-expanded="${!!showOffers(s.key, cur)}">${showOffers(s.key, cur) ? 'Masquer les offres' : `Voir les offres (${cartItems(s.trip, hh).length})`}</button>
+      ${showOffers(s.key, cur) ? offersList(s.trip, hh) : ''}
       <button class="btn ${s.recommended ? 'primary' : ''} wide" data-act="choose" data-k="${s.key}">${cur ? 'Réappliquer ce scénario' : 'Choisir ce scénario'}</button>
     </article>`
   }).join('')}</div>
   <p class="foot-note">${ICON.info} Les éléments déjà réservés sont conservés dans chaque scénario.</p>`
+}
+
+const showOffers = (k, cur) => (R.openOffers[k] === undefined ? cur : R.openOffers[k])
+function offersList(t, hh) {
+  const rows = []
+  t.legs.forEach((l, i) => { if (l.opt) rows.push({ d: l.date, ic: modeIcon(l.opt.mode), t: `${CITIES[l.from].n} → ${CITIES[l.to].n}`, s: `${fmtShort(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)} · ${l.opt.label}`, price: l.opt.price, o: offers(t, hh, 'leg', i), b: l.booked }) })
+  t.stops.forEach((st, i) => { if (st.stay) rows.push({ d: st.stay.from, ic: ICON.bed, t: `${st.stay.name}, ${CITIES[st.city].n}`, s: `${fmtShort(st.stay.from)} → ${fmtShort(addDays(st.stay.from, st.stay.nights))} · ${st.stay.nights} nuit${st.stay.nights > 1 ? 's' : ''}`, price: st.stay.total, o: offers(t, hh, 'stay', i), b: st.stay.booked }) })
+  rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.ic === ICON.bed ? 1 : -1))
+  return `<ul class="offers">${rows.map((r) => `<li><div class="of-h">${r.ic}<div><b>${esc(r.t)}</b><small>${esc(r.s)}</small></div><span>${r.b ? ICON.lock : euro(r.price)}</span></div><div class="of-a">${offerBtns(r.o)}</div></li>`).join('')}</ul>
+    <p class="hint">Les liens ouvrent la vraie recherche, préremplie avec vos villes, dates et voyageurs. Les prix affichés ici restent simulés.</p>`
 }
 
 /* ---------- Sécuriser (panier) ---------- */
@@ -309,7 +321,7 @@ function cartItems(t, hh) {
     items.push({ kind: 'leg', i, vol, price: l.opt.price, booked: l.booked, watch: l.watch, canc: l.opt.cancellable, date: l.date,
       title: `${MODES[l.opt.mode].label} ${CITIES[l.from].n} → ${CITIES[l.to].n}`, sub: `${fmtDay(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)}${l.opt.arrOff ? ' (+1 j)' : ''} · ${l.opt.label}`,
       hint: l.opt.mode === 'avion' ? 'Les prix des vols bougent le plus vite.' : l.opt.mode === 'train' ? 'Les petits prix train partent tôt.' : l.opt.mode === 'voiture' ? 'Rien à réserver : budget carburant et péages.' : '',
-      url: partnerUrl(t, hh, 'leg', i) })
+      offers: offers(t, hh, 'leg', i) })
   })
   t.stops.forEach((st, i) => {
     if (!st.stay) return
@@ -317,21 +329,26 @@ function cartItems(t, hh) {
     items.push({ kind: 'stay', i, vol: (fam ? 2 : 1) + (peak(s.from) ? 1.5 : 0), price: s.total, booked: s.booked, watch: s.watch, canc: s.cancellable, date: s.from,
       title: `${s.name}, ${CITIES[st.city].n}`, sub: `${fmtShort(s.from)} → ${fmtShort(addDays(s.from, s.nights))} · ${s.nights} nuit${s.nights > 1 ? 's' : ''} · ${s.units > 1 ? s.units + ' unités · ' : ''}${euro(s.priceNight)}/nuit`,
       hint: fam && peak(s.from) ? 'Logements familiaux rares en été : à sécuriser en premier.' : fam ? 'Peu de logements pour ce nombre de voyageurs.' : '',
-      url: partnerUrl(t, hh, 'stay', i) })
+      offers: offers(t, hh, 'stay', i) })
   })
   return items.sort((a, b) => (b.vol + (b.canc ? 0.6 : 0)) - (a.vol + (a.canc ? 0.6 : 0)))
 }
-function partnerUrl(t, hh, kind, i) {
-  const enc = encodeURIComponent
+// Liens vers les offres réelles, préremplis avec villes, dates et voyageurs du foyer.
+function offers(t, hh, kind, i) {
+  const enc = encodeURIComponent, c = hhCounts(hh)
   if (kind === 'stay') {
-    const s = t.stops[i].stay, c = hhCounts(hh)
-    return `https://www.booking.com/searchresults.fr.html?ss=${enc(CITIES[s.city].n)}&checkin=${s.from}&checkout=${addDays(s.from, s.nights)}&group_adults=${c.adults}&no_rooms=${s.units}&group_children=${c.kids.length}${c.kids.map((a) => '&age=' + a).join('')}`
+    const s = t.stops[i].stay, city = CITIES[s.city].n, out = addDays(s.from, s.nights)
+    const booking = { p: 'Booking.com', url: `https://www.booking.com/searchresults.fr.html?ss=${enc(city)}&checkin=${s.from}&checkout=${out}&group_adults=${c.adults}&no_rooms=${s.units}&group_children=${c.kids.length}${c.kids.map((a) => '&age=' + a).join('')}&lang=fr` }
+    const airbnb = { p: 'Airbnb', url: `https://www.airbnb.fr/s/${enc(city)}/homes?checkin=${s.from}&checkout=${out}&adults=${c.adults}&children=${c.kids.filter((a) => a >= 2).length}&infants=${c.babies}` }
+    return s.tier === 'confort' ? [airbnb, booking] : [booking, airbnb]
   }
-  const l = t.legs[i], A = CITIES[l.from].n, B = CITIES[l.to].n
-  if (l.opt.mode === 'avion') return `https://www.google.com/travel/flights?hl=fr&q=${enc(`vols ${A} ${B} ${l.date}`)}`
-  if (l.opt.mode === 'voiture') return `https://www.google.com/maps/dir/?api=1&origin=${enc(A)}&destination=${enc(B)}&travelmode=driving`
-  return 'https://www.omio.fr/'
+  const l = t.legs[i], A = CITIES[l.from].n, B = CITIES[l.to].n, m = l.opt.mode
+  const r2r = { p: 'Rome2Rio', url: `https://www.rome2rio.com/fr/map/${enc(A)}/${enc(B)}` }
+  if (m === 'avion') return [{ p: 'Google Vols', url: `https://www.google.com/travel/flights?hl=fr&q=${enc(`vols ${A} vers ${B} le ${l.date} ${c.adults} adultes${c.kids.length ? ' ' + c.kids.length + ' enfant' + (c.kids.length > 1 ? 's' : '') : ''} aller simple`)}` }, r2r]
+  if (m === 'voiture') return [{ p: 'Google Maps', url: `https://www.google.com/maps/dir/?api=1&origin=${enc(A)}&destination=${enc(B)}&travelmode=driving` }]
+  return [r2r, { p: 'Trainline', url: 'https://www.thetrainline.com/fr' }]
 }
+const offerBtns = (list, cls = 'sm') => list.map((o, k) => `<a class="btn ${cls} ${k ? 'ghost' : 'offer'}" href="${esc(o.url)}" target="_blank" rel="noopener">${ICON.link} ${esc(o.p)}</a>`).join('')
 function tabCart(t, hh) {
   const items = cartItems(t, hh), done = items.filter((x) => x.booked).length, tot = items.reduce((a, b) => a + b.price, 0)
   const iss = issuesOf(t), bad = iss.filter((x) => x.level === 'bad').length
@@ -348,7 +365,7 @@ function tabCart(t, hh) {
         <small>${esc(x.sub)}</small>
         <div class="tags">${x.canc ? '<span class="tag ok">Annulable</span>' : '<span class="tag">Non annulable</span>'}${x.hint ? `<span class="tag soft">${esc(x.hint)}</span>` : ''}</div>
         <div class="ci-a">
-          <a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener">${ICON.link} Chez le partenaire</a>
+          ${offerBtns(x.offers)}
           <button class="btn sm ${x.booked ? '' : 'primary'}" data-act="book" data-kind="${x.kind}" data-i="${x.i}">${x.booked ? 'Annuler le marquage' : 'J\'ai réservé'}</button>
           <button class="icon-btn sm ${x.watch ? 'on' : ''}" data-act="watch" data-kind="${x.kind}" data-i="${x.i}" aria-pressed="${!!x.watch}" title="Surveiller le prix">${ICON.bell}</button>
         </div>
@@ -407,7 +424,7 @@ function viewSettings() {
       <div class="row-btns"><button class="btn" data-act="export">Enregistrer une sauvegarde</button><label class="btn">Ouvrir une sauvegarde…<input type="file" accept=".json,application/json" data-change="import" hidden></label></div>
       <button class="link danger" data-act="reset">Tout effacer et recommencer</button>
     </section>
-    <section><h2>À propos</h2><p class="hint">Wayline V${VERSION}, prototype. Les prix, horaires, gares et logements sont simulés à partir des distances réelles entre villes, pour tester l'expérience : ils ne correspondent pas à des offres réelles. Les liens « Chez le partenaire » ouvrent une vraie recherche.</p></section>
+    <section><h2>À propos</h2><p class="hint">Wayline V${VERSION}, prototype. Les prix, horaires, gares et logements sont simulés à partir des distances réelles entre villes, pour tester l'expérience : ils ne correspondent pas à des offres réelles. Les liens vers les offres (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps) ouvrent une vraie recherche, préremplie avec vos villes, dates et voyageurs.</p></section>
   </main>`
 }
 function cityOptions(sel) { return Object.entries(CITIES).sort((a, b) => a[1].n.localeCompare(b[1].n)).map(([k, c]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(c.n)}</option>`).join('') }
@@ -434,6 +451,7 @@ function viewSheet() {
     title = s.name
     body = `<p><b>${esc(TIERS[s.tier].long)}</b> · quartier ${esc(s.q)}, ${esc(CITIES[st.city].n)}</p>
       <div class="facts"><div><small>Arrivée</small><b>${fmtDay(s.from)}</b><small>${s.checkin} – ${s.until === '24:00' ? '24 h/24' : s.until}</small></div><div><small>Départ</small><b>${fmtDay(addDays(s.from, s.nights))}</b><small>avant ${s.checkout}</small></div><div><small>Prix</small><b>${euro(s.total)}</b><small>${euro(s.priceNight)}/nuit${s.units > 1 ? ' · ' + s.units + ' unités' : ''}</small></div></div>
+      <div class="row-btns">${offerBtns(offers(t, hh, 'stay', sh.i), '')}</div>
       <p class="hint">${esc(TIERS[s.tier].perks)} · ${s.cancellable ? 'annulation gratuite jusqu\'à 48 h avant' : 'non annulable'}.</p>
       <div class="row-btns"><button class="btn ${s.booked ? '' : 'primary'}" data-act="book" data-kind="stay" data-i="${sh.i}">${s.booked ? ICON.lock + ' Réservé (annuler le marquage)' : 'J\'ai réservé ce logement'}</button><button class="btn" data-act="sheet" data-s="stop" data-i="${sh.i}">Changer de formule</button></div>`
   } else if (sh.s === 'leg') {
@@ -446,6 +464,7 @@ function viewSheet() {
         <div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''} (${x.conn} min)` : ' · direct'}${x.cancellable ? ' · échangeable' : ''}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}</small></div>
         <span>${euro(x.price)}</span></button>`).join('')}</div>
       <p class="hint">Prix pour ${esc(hhLabel(hh))}, tarifs enfants appliqués. Les modes que vous n'acceptez pas sont grisés.</p>
+      ${o ? `<h3>Voir les offres</h3><div class="row-btns">${offerBtns(offers(t, hh, 'leg', sh.i), '')}</div>` : ''}
       ${o ? `<button class="btn ${l.booked ? '' : 'primary'} wide" data-act="book" data-kind="leg" data-i="${sh.i}">${l.booked ? 'Annuler le marquage « réservé »' : 'J\'ai réservé ce trajet'}</button>` : ''}`
   } else if (sh.s === 'addstop') {
     title = 'Ajouter une étape'
@@ -556,6 +575,7 @@ const ACTIONS = {
   },
   ignore: (el) => { const t = trip(); (t.ignored = t.ignored || []).push(el.dataset.key); save(); render() },
   flex: (el) => { const t = trip(); t.start = addDays(t.start, Number(el.dataset.k)); commitTrip(t, true); toast('Dates décalées au ' + fmtDay(t.start) + '.') },
+  offers: (el) => { const k = el.dataset.k, cur = trip().strategy === k; R.openOffers[k] = !showOffers(k, cur); render() },
   why: (el) => { const k = 'sc-' + el.dataset.k; R.openWhy[k] = !R.openWhy[k]; render() },
   choose: (el) => {
     const t = trip(), hh = hhOf(t), sc = buildScenario(t, hh, S.prefs, el.dataset.k)
