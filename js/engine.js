@@ -95,42 +95,45 @@ function legOptions(from, to, date, hh) {
     out.push(o)
   }
   const slotF = (i, n) => (i === 0 ? 0.78 : i === n - 1 ? 0.84 : 1 + rnd(pair + i) * 0.18)
-  const railOK = same && !A.noRail && !B.noRail && (A.r === 'eu' ? d < 2000 : A.r === 'jp' ? true : A.r === 'na' ? d < 900 : false)
+  const RAIL = { eu: 2000, jp: 2500, kr: 600, cn: 2600, in: 1700, na: 900 }
+  const island = A.island || B.island, sameCc = A.cc && A.cc === B.cc
+  const railOK = same && !A.noRail && !B.noRail && !island && RAIL[A.r] && d < RAIL[A.r]
+  const cost = { eu: 1, na: 1.1, jp: 1.3, kr: 0.7, cn: 0.5, in: 0.2, as: 0.35, am: 0.6, af: 0.6, me: 0.9, tr: 0.5, oc: 1.2 }[A.r] || 1
   if (railOK) {
-    const changes = d > 1300 ? 2 : d > 680 ? 1 : 0, speed = A.r === 'jp' ? 230 : d > 250 ? 170 : 95
+    const changes = ['jp', 'cn', 'kr'].includes(A.r) ? (d > 900 ? 1 : 0) : d > 1300 ? 2 : d > 680 ? 1 : 0, speed = { jp: 230, cn: 250, kr: 190, in: 65, na: 125 }[A.r] || (d > 150 ? 175 : 95)
     const slots = [410, 554, 758, 965, 1162]
     slots.forEach((s, i) => {
       const dep = s + Math.floor(rnd(pair + date + 't' + i) * 22) - 8
       const dur = Math.round((road / speed + 0.25 + changes * 0.6) * 60 + rnd(pair + 'td' + i) * 25)
-      const base = (A.r === 'jp' ? 20 + d * 0.16 : 15 + d * 0.115) * dateFactor(date, pair + 't') * slotF(i, slots.length)
+      const base = (A.r === 'jp' ? 20 + d * 0.16 : (15 + d * 0.115) * cost) * dateFactor(date, pair + 't') * slotF(i, slots.length)
       push({ mode: 'train', slot: i, dep, dur, door: dur + 40, changes, conn: changes ? Math.round(14 + rnd(pair + date + 'c' + i) * 70) : 0,
-        price: Math.round(base * paxFactor('train', hh)), label: d > 250 ? 'Train grande vitesse' : 'Train régional',
+        price: Math.round(base * paxFactor('train', hh)), label: A.r === 'in' ? (i === 4 ? 'Train de nuit' : 'Train express') : A.r === 'na' ? 'Train Amtrak / VIA Rail' : d > 150 ? 'Train grande vitesse' : 'Train régional',
         depSt: station(from, to), arrSt: station(to, from), cancellable: i > 0 && rnd(pair + 'x' + i) > 0.35 })
     })
   }
-  if (A.ap && B.ap && d > 350) {
-    const long = d > 3000, changes = d > 9800 ? 1 : 0
+  if (A.ap && B.ap && (d > 350 || (island && d > 60) || (!out.length && d > 120))) {
+    const long = d > 3000, changes = d > 9800 || (long && (A.custom || B.custom)) ? 1 : 0
     const slots = long ? [630, 825, 1330] : [425, 640, 920, 1215]
     slots.forEach((s, i) => {
       const dep = s + Math.floor(rnd(pair + date + 'a' + i) * 20) - 5
       const dur = Math.round((0.7 + d / (long ? 830 : 760) + changes * 2.2) * 60)
-      const base = (long ? 360 + d * 0.045 : 42 + d * 0.075) * dateFactor(date, pair + 'a') * slotF(i, slots.length)
+      const base = (long ? 360 + d * 0.045 : (42 + d * 0.075) * Math.max(0.6, cost)) * dateFactor(date, pair + 'a') * slotF(i, slots.length)
       push({ mode: 'avion', slot: i, dep, dur, door: dur + (long ? 210 : 160), changes, conn: changes ? 95 : 0,
         price: Math.round(base * paxFactor('avion', hh)), label: changes ? 'Vol avec escale' : 'Vol direct',
         depSt: A.ap, arrSt: B.ap, cancellable: long ? i === 1 : i === 1 && rnd(pair + 'ax') > 0.5 })
     })
   }
-  if (same && A.r === 'eu' && d < 1600 && !(A.noRail && B.noRail && d > 900)) {
+  if (same && !island && ['eu', 'tr', 'in', 'as', 'am', 'na', 'af', 'kr', 'me'].includes(A.r) && d < 1600 && (A.r === 'eu' || sameCc || d < 900)) {
     const changes = d > 700 ? 1 : 0, slots = [480, 810, 1365]
     slots.forEach((s, i) => {
       const dep = s + Math.floor(rnd(pair + date + 'b' + i) * 15)
       const dur = Math.round((road / 74 + changes * 0.7) * 60)
       push({ mode: 'bus', slot: i, dep, dur, door: dur + 25, changes, conn: changes ? Math.round(25 + rnd(pair + 'bc' + i) * 60) : 0,
-        price: Math.round((8 + d * 0.05) * dateFactor(date, pair + 'b') * paxFactor('bus', hh)), label: i === 2 ? 'Car de nuit' : 'Car longue distance',
+        price: Math.round((8 + d * 0.05) * cost * dateFactor(date, pair + 'b') * paxFactor('bus', hh)), label: i === 2 ? 'Car de nuit' : 'Car longue distance',
         depSt: CITIES[from].n + ' (gare routière)', arrSt: CITIES[to].n + ' (gare routière)', cancellable: true })
     })
   }
-  if (same && A.r !== 'as' && A.r !== 'af' && d < 1500 && !(A.r === 'jp')) {
+  if (same && !island && ['eu', 'tr', 'na', 'oc', 'am', 'me'].includes(A.r) && d < 1500 && (A.r === 'eu' || sameCc)) {
     const h = road / 82, dur = Math.round((h + (h > 3.5 ? 0.6 : 0) + (h > 7 ? 0.6 : 0)) * 60)
     push({ mode: 'voiture', slot: 0, dep: 540, dur, door: dur, changes: 0, conn: 0, price: Math.round(road * 0.16 * paxFactor('voiture', hh)),
       label: 'Voiture (carburant et péages)', depSt: CITIES[from].n, arrSt: CITIES[to].n, cancellable: true })
@@ -284,7 +287,7 @@ function checkTrip(trip, hh, prefs, ignored) {
         return
       }
     }
-    if (young !== null && (o.arrMin > 21 * 60 || o.arrOff > 0) && !CITIES[l.to].far) {
+    if (young !== null && (o.arrMin > 21 * 60 || (o.arrOff > 0 && o.arrMin < 6 * 60)) && !(CITIES[l.to].far || CITIES[l.from].far)) {
       const x = alt((a) => a.arrOff === 0 && a.arrMin <= 19 * 60 + 30)
       add({ key: `kidlate-${i}-${o.key}`, level: 'warn', where: { t: 'leg', i }, title: `Arrivée à ${fmtTime(o.arrMin)} avec un enfant de ${young < 2 ? 'moins de 2' : young} ans`,
         why: `Arriver après 21 h avec un jeune enfant rend la soirée difficile, surtout après ${fmtDur(o.door)} de trajet.`, fixes: x ? [take(x)] : [] })
@@ -321,9 +324,10 @@ function checkTrip(trip, hh, prefs, ignored) {
       seen.add('tz' + C.tz)
       add({ key: `tz-${C.tz}`, level: 'info', where: { t: 'stop', i }, title: `Décalage horaire de ${dt > 0 ? '+' : '−'}${Math.abs(dt)} h à ${C.n}`, why: `Prévoyez une première journée calme${kids ? ', surtout pour les enfants' : ''} : les horaires affichés sont à l'heure locale.`, fixes: [] })
     }
-    if (FORMALITES[C.r] && C.r !== origin.r && !seen.has(C.r)) {
-      seen.add(C.r)
-      add({ key: `form-${C.r}`, level: 'info', where: { t: 'stop', i }, title: 'Formalités à prévoir', why: FORMALITES[C.r], fixes: [] })
+    const f = formalites(C.cc, origin.cc)
+    if (f && !seen.has('f' + C.cc)) {
+      seen.add('f' + C.cc)
+      add({ key: `form-${C.cc}`, level: 'info', where: { t: 'stop', i }, title: `Formalités : ${COUNTRY_FR[C.cc] || C.n}`, why: f, fixes: [] })
     }
   })
   return out
@@ -405,11 +409,14 @@ function flexPrices(trip, hh) {
 }
 
 /* ---------- Saisie naturelle ---------- */
-const ALIASES = (() => {
+function buildAliases() {
   const list = []
-  for (const [k, c] of Object.entries(CITIES)) [c.n, k, ...(c.a || [])].forEach((a) => list.push({ k, a: norm(a).trim() }))
-  return list.sort((x, y) => y.a.length - x.a.length)
-})()
+  for (const [k, c] of Object.entries(CITIES)) [c.n, k, ...(c.a || [])].forEach((a) => list.push({ k, a: normCity(a) }))
+  return list.filter((x) => x.a.length > 1).sort((x, y) => y.a.length - x.a.length)
+}
+const normCity = (s) => norm(s).replace(/[^a-z0-9]+/g, ' ').trim()
+let ALIASES = buildAliases()
+function resolveCity(name) { const n = normCity(name); const f = ALIASES.find((x) => x.a === n); return f ? f.k : null }
 function findCities(text) {
   const t = ' ' + norm(text).replace(/[^a-z0-9]+/g, ' ') + ' ', found = []
   const taken = new Array(t.length).fill(false)

@@ -1,9 +1,10 @@
-WAYLINE V1.1 – Votre voyage multidestinations, sans conflit.
+WAYLINE V1.2 – Votre voyage multidestinations, sans conflit.
 =============================================================
 
 Wayline assemble logements et trajets d'un voyage en plusieurs étapes, vérifie que
 tout s'enchaîne (dates, horaires, accueil, correspondances, enfants) et propose
-trois scénarios complets pour décider vite.
+trois scénarios complets pour décider vite. Toutes les destinations du monde :
+286 villes intégrées (hors ligne) et recherche en ligne de toutes les autres.
 
 PROTOTYPE : DONNÉES SIMULÉES
 Dans cette première version, les prix, horaires, gares et logements sont SIMULÉS à
@@ -34,4 +35,4 @@ Pour passer d'un appareil à l'autre : Réglages > Mes données > « Enregistrer
 sauvegarde », puis sur l'autre appareil « Ouvrir une sauvegarde… ».
 
 NOUVEAUTÉS
-Voir NOUVEAUTES_V1.1.txt (et NOUVEAUTES_V1.0.txt).
+Voir NOUVEAUTES_V1.2.txt (et les fichiers NOUVEAUTES des versions précédentes).

@@ -1,0 +1,25 @@
+WAYLINE V1.2 – DESTINATIONS DANS LE MONDE ENTIER
+Base : WAYLINE V1.1.
+
+1. 286 VILLES INTÉGRÉES, SUR TOUS LES CONTINENTS
+   Europe (y compris îles et capitales de l'Est), Afrique, Moyen-Orient, Asie
+   (Séoul, Busan, Pékin, Hanoï, Bali, Delhi…), Amériques, Océanie. Elles
+   fonctionnent sans réseau. Noms français et étrangers acceptés
+   (« Pékin » ou « Beijing », « Séoul » ou « Seoul »).
+2. TOUTE AUTRE VILLE, EN LIGNE
+   Une ville absente de la liste est recherchée automatiquement pendant la saisie
+   (service gratuit Open-Meteo, sans compte). Elle s'ajoute alors à l'appareil et
+   reste disponible ensuite. « Ajouter une étape » accepte aussi n'importe quelle
+   ville du monde.
+3. TRANSPORTS ADAPTÉS À CHAQUE PAYS
+   Train à grande vitesse en Corée, en Chine et au Japon, trains express en Inde,
+   Amtrak/VIA Rail en Amérique du Nord. Pas de voiture ni de car vers les îles ;
+   l'avion prend le relais. Prix des trains, cars et vols courts ajustés au
+   niveau de vie local.
+4. FORMALITÉS PAR PAYS
+   ESTA (États-Unis), AVE (Canada), ETA (Royaume-Uni), eVisitor (Australie),
+   NZeTA, e-Visa (Inde), K-ETA (Corée) ; message général pour les autres pays.
+   Rien à signaler dans l'Union européenne et l'espace Schengen.
+5. CORRECTIONS
+   Plus de fausse alerte « arrivée tardive » à l'atterrissage d'un vol de nuit.
+   Durées de train plus réalistes entre villes proches.

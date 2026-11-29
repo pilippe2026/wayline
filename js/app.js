@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage), rien n'est envoyé à un serveur.
 'use strict'
 
-const VERSION = '1.1'
+const VERSION = '1.2'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -33,8 +33,9 @@ const ICON = {
 const modeIcon = (m) => ICON[m] || ICON.route
 
 /* ---------- État ---------- */
-const DEFAULT = () => ({ v: 1, onboarded: false, households: [], activeHh: null, prefs: { pace: 'equilibre', priority: 'confort', modes: { train: true, avion: true, bus: true, voiture: false } }, homeCity: 'paris', trips: [], tips: {} })
+const DEFAULT = () => ({ v: 1, onboarded: false, households: [], activeHh: null, prefs: { pace: 'equilibre', priority: 'confort', modes: { train: true, avion: true, bus: true, voiture: false } }, homeCity: 'paris', trips: [], tips: {}, custom: {} })
 let S = load()
+restoreCustomCities()
 const R = { view: S.onboarded ? 'home' : 'onboard', tripId: null, tab: 'frise', sheet: null, ob: 0, draft: '', pendingCreate: null, openWhy: {}, openOffers: {}, dayIdx: null }
 let editHh = null
 
@@ -136,17 +137,19 @@ function viewOnboard() {
 function logo() { return `<svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="var(--brand)"/><path d="M7 25c5 0 5-9 10-9s5 9 10 9 4-5 6-7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><circle cx="7" cy="25" r="2.6" fill="var(--sun)"/><circle cx="33" cy="18" r="2.6" fill="var(--sun)"/></svg>` }
 
 /* ---------- Accueil ---------- */
-const EXAMPLES = ['Rome, Florence puis Venise, 10 jours fin juillet, départ Paris', 'Lisbonne, Porto puis Madrid, 10 jours en avril, départ Lyon', 'Tokyo, Kyoto et Osaka, 2 semaines en octobre, départ Paris', 'Barcelone et Valence, 4 jours en mai, depuis Toulouse']
+const EXAMPLES = ['Rome, Florence puis Venise, 10 jours fin juillet, départ Paris', 'Séoul, Gyeongju puis Busan, 12 jours en mai, départ Paris', 'Lisbonne, Porto puis Madrid, 10 jours en avril, départ Lyon', 'New York, Washington et Boston, 2 semaines en août', 'Hanoï, Hội An puis Hô Chi Minh-Ville, 3 semaines en février', 'Barcelone et Valence, 4 jours en mai, depuis Toulouse']
 function previewChips(text) {
   if (!text.trim()) return ''
   const p = parseTrip(text), origin = p.origin || S.homeCity
-  if (!p.stops.length) return `<div class="parse empty">${ICON.info} Citez au moins une ville (par exemple : « Lisbonne puis Porto, 6 jours en mai »).</div>`
+  const look = candidates(text).map((c) => ({ c, st: GEO.state[normCity(c)] })).filter((x) => x.st === 'pending' || x.st === 'miss' || x.st === 'offline')
+  const lookHtml = look.map((x) => `<span class="pchip soft">${x.st === 'pending' ? `Recherche de « ${esc(x.c)} »…` : x.st === 'offline' ? `« ${esc(x.c)} » : recherche impossible hors ligne` : `« ${esc(x.c)} » introuvable`}</span>`).join('')
+  if (!p.stops.length) return look.length ? `<div class="parse">${lookHtml}</div>` : `<div class="parse empty">${ICON.info} Citez au moins une ville, partout dans le monde (par exemple : « Séoul puis Busan, 10 jours en mai »).</div>`
   const tot = p.nights.reduce((a, b) => a + b, 0)
   return `<div class="parse">
     <span class="pchip">${ICON.route} ${p.stops.map((k) => esc(CITIES[k].n)).join(' → ')}</span>
     <span class="pchip">${tot} nuit${tot > 1 ? 's' : ''} (${p.nights.join(' + ')})</span>
     <span class="pchip ${p.dateGuessed ? 'soft' : ''}">${p.dateGuessed ? 'Date à préciser : ' : 'Départ '}${fmtDay(p.start)}</span>
-    <span class="pchip ${p.origin ? '' : 'soft'}">depuis ${esc(CITIES[origin].n)}${p.roundTrip ? ', aller-retour' : ', aller simple'}</span>
+    <span class="pchip ${p.origin ? '' : 'soft'}">depuis ${esc(CITIES[origin].n)}${p.roundTrip ? ', aller-retour' : ', aller simple'}</span>${lookHtml}
   </div>`
 }
 function viewHome() {
@@ -468,7 +471,7 @@ function viewSheet() {
       ${o ? `<button class="btn ${l.booked ? '' : 'primary'} wide" data-act="book" data-kind="leg" data-i="${sh.i}">${l.booked ? 'Annuler le marquage « réservé »' : 'J\'ai réservé ce trajet'}</button>` : ''}`
   } else if (sh.s === 'addstop') {
     title = 'Ajouter une étape'
-    body = `<label class="field"><span>Ville</span><select id="new-city">${cityOptions(t.stops[t.stops.length - 1].city === 'paris' ? 'lyon' : 'paris')}</select></label>
+    body = `<label class="field"><span>Ville (partout dans le monde)</span><input id="new-city" list="city-list" placeholder="Séoul, Kyoto, Cusco…" autocomplete="off"><datalist id="city-list">${Object.values(CITIES).map((c) => `<option value="${esc(c.n)}">`).join('')}</datalist></label>
       <label class="field"><span>Position</span><select id="new-pos">${t.stops.map((s, i) => `<option value="${i + 1}" ${i === t.stops.length - 1 ? 'selected' : ''}>Après ${esc(CITIES[s.city].n)}</option>`).join('')}<option value="0">En premier</option></select></label>
       <div class="stepper"><span>Nuits</span><b id="new-n">2</b></div>
       <button class="btn primary big wide" data-act="add-stop">Ajouter</button>`
@@ -493,7 +496,9 @@ function openSheet(s, extra) {
   render()
 }
 function commitTrip(t, reprice) { sync(t, hhOf(t), reprice); save(); render() }
-function createTrip(text) {
+async function createTrip(text) {
+  const cands = candidates(text).filter((c) => !GEO.state[normCity(c)] || GEO.state[normCity(c)] === 'pending' || GEO.state[normCity(c)] === 'offline')
+  if (cands.length) { toast('Recherche des destinations…'); await Promise.all(cands.map(geocode)) }
   const p = parseTrip(text)
   if (!p.stops.length) { toast('Je n\'ai reconnu aucune ville. Essayez « Lisbonne puis Porto, 6 jours en mai ».'); return }
   if (!S.households.length) { R.pendingCreate = text; R.view = 'onboard'; R.ob = 0; editHh = null; toast('Dites-moi d\'abord qui voyage : sans cela, pas de prix juste.'); render(); return }
@@ -560,7 +565,7 @@ const ACTIONS = {
   mode: (el) => { const m = el.dataset.m; S.prefs.modes[m] = !S.prefs.modes[m]; if (!Object.values(S.prefs.modes).some(Boolean)) S.prefs.modes[m] = true; save(); render() },
   'go-settings': () => { R.view = 'settings'; render() },
   home: () => { R.view = 'home'; R.sheet = null; render() },
-  example: (el) => { R.draft = el.dataset.v; R.focusDescribe = true; render() },
+  example: (el) => { R.draft = el.dataset.v; R.focusDescribe = true; render(); scheduleLookup() },
   create: () => createTrip(R.draft),
   demo: () => createDemo(),
   'open-trip': (el) => { R.view = 'trip'; R.tripId = el.dataset.id; R.tab = 'frise'; R.dayIdx = null; R.friseScroll = 0; render(); window.scrollTo(0, 0) },
@@ -597,8 +602,13 @@ const ACTIONS = {
   'pick-leg': (el) => { const t = trip(), i = Number(el.dataset.i), l = t.legs[i], exp = legExpectedDate(t, i); l.opt = legOptions(l.from, l.to, exp, hhOf(t)).find((x) => x.key === el.dataset.key); l.date = exp; commitTrip(t) },
   'move-stop': (el) => { const t = trip(), i = Number(el.dataset.i), j = i + Number(el.dataset.d); [t.stops[i], t.stops[j]] = [t.stops[j], t.stops[i]]; R.sheet = null; commitTrip(t) },
   'rm-stop': (el) => { const t = trip(); t.stops.splice(Number(el.dataset.i), 1); R.sheet = null; commitTrip(t) },
-  'add-stop': () => {
-    const t = trip(), city = document.getElementById('new-city').value, pos = Number(document.getElementById('new-pos').value), hh = hhOf(t)
+  'add-stop': async () => {
+    const raw = document.getElementById('new-city').value.trim(), pos = Number(document.getElementById('new-pos').value)
+    if (!raw) return toast('Tapez le nom d\'une ville.')
+    let city = resolveCity(raw) || ((findCities(raw).found[0] || {}).k)
+    if (!city) { toast(`Recherche de « ${raw} »…`); city = await geocode(raw) }
+    if (!city) return toast(GEO.state[normCity(raw)] === 'offline' ? 'Pas de réseau : seules les villes intégrées sont disponibles.' : `« ${raw} » introuvable. Vérifiez l'orthographe.`)
+    const t = trip(), hh = hhOf(t)
     t.stops.splice(pos, 0, { id: uid(), city, nights: 2, stay: null })
     sync(t, hh)
     const e = expectedStay(t, pos); t.stops[pos].stay = makeStay(city, STRATS[t.strategy || 'calm'].tier(hh), e.from, e.nights, hh)
@@ -626,13 +636,77 @@ function saveHhFromOnboard() {
   save()
 }
 
+/* ---------- Villes du monde entier : recherche en ligne (Open-Meteo, gratuit, sans clé) ---------- */
+const GEO = { state: {}, promise: {} }
+const REGION_PRICE = { eu: 110, na: 170, jp: 120, kr: 100, cn: 80, in: 50, as: 60, am: 80, af: 80, me: 120, tr: 80, oc: 150 }
+function restoreCustomCities() {
+  S.custom = S.custom || {}
+  for (const [k, c] of Object.entries(S.custom)) addCity(k, c)
+  ALIASES = buildAliases()
+}
+function tzOffset(tz, iso) {
+  try {
+    const v = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(new Date(iso + 'T12:00:00Z')).find((x) => x.type === 'timeZoneName').value
+    const m = v.match(/GMT([+-])(\d+)(?::(\d+))?/)
+    return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) + (m[3] ? Number(m[3]) / 60 : 0)) : 0
+  } catch (e) { return 0 }
+}
+const CAND_STOP = /^(depart|departs|depuis|au|aux|de|d|du|des|a|en|vers|puis|et|le|la|les|l|pour|avec|par|ensuite|enfin|on|je|nous|aller|visiter|voir|partant|partir|retour|un|une|faire|passer|sejour|voyage|circuit|tour|road|trip)$/
+const CAND_BAD = /^(\d.*|jours?|j|nuits?|semaines?|mois|week|end|weekend|debut|mi|fin|demain|simple|famille|enfants?|amis|ans?|adultes?|bebe|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|20\d\d|vacances|noel|paques|ete|hiver|printemps|automne|toussaint)$/
+function candidates(text) {
+  const out = []
+  norm(text).split(/[,;.\n]|\bpuis\b|\bet\b|\bensuite\b|->|→|\bvia\b|\bpar\b|\bavant\b|\bapres\b/).forEach((seg) => {
+    const w = seg.replace(/[^a-z0-9 -]/g, ' ').split(/\s+/).filter(Boolean)
+    while (w.length && CAND_STOP.test(w[0])) w.shift()
+    while (w.length && CAND_STOP.test(w[w.length - 1])) w.pop()
+    if (!w.length || w.length > 4 || w.some((x) => CAND_BAD.test(x))) return
+    const name = w.join(' ')
+    if (name.length < 3 || resolveCity(name) || findCities(name).found.length) return
+    if (!out.includes(name)) out.push(name)
+  })
+  return out
+}
+function geocode(name) {
+  const key = normCity(name)
+  if (GEO.promise[key] && GEO.state[key] !== 'offline') return GEO.promise[key]
+  GEO.state[key] = 'pending'
+  GEO.promise[key] = fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=5&language=fr&format=json`)
+    .then((r) => r.json())
+    .then((j) => {
+      const list = (j.results || []).filter((x) => x.country_code && x.latitude != null)
+      const res = list.find((x) => /^PPL/.test(x.feature_code || '')) || list[0]
+      if (!res) { GEO.state[key] = 'miss'; return null }
+      const cc = res.country_code.toUpperCase()
+      const k = 'x-' + normCity(res.name).replace(/ /g, '-') + '-' + cc.toLowerCase()
+      const known = resolveCity(res.name)
+      if (known && CITIES[known].cc === cc) { GEO.state[key] = 'ok'; CITIES[known].a = [...(CITIES[known].a || []), name]; ALIASES = buildAliases(); return known }
+      const c = { n: res.name, lat: res.latitude, lon: res.longitude, cc, tz: tzOffset(res.timezone, todayIso()), p: REGION_PRICE[COUNTRY_REGION(cc)] || 100, a: [name], custom: true,
+        island: false, region: res.admin1 || '' }
+      S.custom[k] = c; save(); addCity(k, c); ALIASES = buildAliases()
+      GEO.state[key] = 'ok'
+      return k
+    })
+    .catch(() => { GEO.state[key] = 'offline'; return null })
+  return GEO.promise[key]
+}
+let lookupT
+function scheduleLookup() {
+  clearTimeout(lookupT)
+  lookupT = setTimeout(() => {
+    const todo = candidates(R.draft).filter((c) => !GEO.state[normCity(c)])
+    if (!todo.length) return
+    todo.forEach((c) => geocode(c).then(updatePreview))
+    updatePreview()
+  }, 450)
+}
+
 /* ---------- Dictée (si le navigateur la propose) ---------- */
 function startDictation() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
   if (!SR) { toast('La dictée n\'est pas disponible dans ce navigateur. Utilisez le micro du clavier.'); return }
   const r = new SR(); r.lang = 'fr-FR'; r.interimResults = true
   const btn = document.querySelector('.mic'); btn && btn.classList.add('rec')
-  r.onresult = (e) => { R.draft = Array.from(e.results).map((x) => x[0].transcript).join(' '); const ta = document.getElementById('describe'); if (ta) ta.value = R.draft; updatePreview() }
+  r.onresult = (e) => { R.draft = Array.from(e.results).map((x) => x[0].transcript).join(' '); const ta = document.getElementById('describe'); if (ta) ta.value = R.draft; updatePreview(); scheduleLookup() }
   r.onend = () => { render() }
   r.onerror = () => toast('Dictée interrompue.')
   r.start()
@@ -653,7 +727,7 @@ root.addEventListener('click', (e) => {
 })
 root.addEventListener('input', (e) => {
   const k = e.target.dataset.input
-  if (k === 'draft') { R.draft = e.target.value; updatePreview() }
+  if (k === 'draft') { R.draft = e.target.value; updatePreview(); scheduleLookup() }
   if (k === 'hh-name' && editHh) editHh.name = e.target.value
 })
 root.addEventListener('keydown', (e) => { if (e.target.id === 'describe' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (R.draft.trim()) createTrip(R.draft) } })

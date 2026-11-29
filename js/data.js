@@ -59,12 +59,6 @@ const CITIES = {
   bangkok: { n: 'Bangkok', lat: 13.756, lon: 100.502, r: 'as', tz: 7, p: 75, st: 'Krung Thep Aphiwat', ap: 'Bangkok Suvarnabhumi', q: ['Sukhumvit', 'Riverside'], noRail: true, far: true },
 }
 
-const FORMALITES = {
-  jp: 'Japon : passeport valide pour toute la durée du séjour ; vérifiez les règles d\'entrée en vigueur avant le départ.',
-  na: 'États-Unis / Canada : passeport et autorisation électronique de voyage (ESTA ou AVE) pour chaque voyageur, enfants compris.',
-  as: 'Thaïlande : passeport valide au moins 6 mois ; vérifiez les règles d\'entrée en vigueur.',
-  af: 'Maroc : passeport valide pour chaque voyageur, y compris les enfants.',
-}
 
 const MONTHS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre']
 const MONTHS_SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
