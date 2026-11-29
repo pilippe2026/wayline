@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Wayline" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#1f5266" />
+    <meta name="description" content="Wayline : organisez un voyage multidestinations sans conflit, pour tout votre foyer." />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:wght@600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./styles.css?v=1.0.0" />
+    <title>Wayline</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script src="./js/data.js?v=1.0.0"></script>
+    <script src="./js/engine.js?v=1.0.0"></script>
+    <script src="./js/app.js?v=1.0.0"></script>
+    <script>
+      // Filet de sécurité : si l'app ne démarre pas, on propose de réessayer au lieu d'une page vide.
+      setTimeout(function () {
+        var r = document.getElementById('app');
+        if (!r || r.children.length) return;
+        r.innerHTML = '<main style="max-width:420px;margin:80px auto;padding:0 20px;font-family:system-ui;text-align:center"><h1>Wayline</h1><p>L\'application n\'a pas pu démarrer.</p><button onclick="location.reload()" style="padding:12px 20px;border-radius:12px;border:0;background:#1f5266;color:#fff;font-size:16px">Réessayer</button></main>';
+      }, 4000);
+    </script>
+  </body>
+</html>

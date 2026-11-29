@@ -1,0 +1,685 @@
+// Wayline : interface. Tout reste sur l'appareil (localStorage), rien n'est envoyé à un serveur.
+'use strict'
+
+const VERSION = '1.0'
+const KEY = 'wayline.v1'
+const DAY_W = 64
+
+/* ---------- Icônes ---------- */
+const I = (d, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`
+const ICON = {
+  train: I('<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M9 21l2-4M15 21l-2-4"/><circle cx="9" cy="14" r=".6" fill="currentColor"/><circle cx="15" cy="14" r=".6" fill="currentColor"/>'),
+  avion: I('<path d="M10.5 21l1.5-1 1.5 1v-2.5L12 17v-5l8 3v-2l-8-5V4.5a1.5 1.5 0 0 0-3 0V8l-8 5v2l8-3v5l-1.5 1.5z" transform="translate(1.5 0)"/>'),
+  bus: I('<rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 10h16M7 21v-3M17 21v-3"/><circle cx="8" cy="14" r=".6" fill="currentColor"/><circle cx="16" cy="14" r=".6" fill="currentColor"/>'),
+  voiture: I('<path d="M5 16V12l2-5h10l2 5v4"/><rect x="3" y="12" width="18" height="5" rx="2"/><circle cx="7.5" cy="17.5" r="1.5"/><circle cx="16.5" cy="17.5" r="1.5"/>'),
+  bed: I('<path d="M3 18V7M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-7v6"/><circle cx="7" cy="11" r="2"/>'),
+  alert: I('<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".7" fill="currentColor"/>'),
+  check: I('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  info: I('<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.8" r=".7" fill="currentColor"/>'),
+  mic: I('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+  plus: I('<path d="M12 5v14M5 12h14"/>'),
+  minus: I('<path d="M5 12h14"/>'),
+  back: I('<path d="M15 5l-7 7 7 7"/>'),
+  gear: I('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'),
+  link: I('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'),
+  bell: I('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
+  spark: I('<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>'),
+  x: I('<path d="M6 6l12 12M18 6L6 18"/>'),
+  lock: I('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>'),
+  route: I('<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/>'),
+  ticket: I('<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>'),
+}
+const modeIcon = (m) => ICON[m] || ICON.route
+
+/* ---------- État ---------- */
+const DEFAULT = () => ({ v: 1, onboarded: false, households: [], activeHh: null, prefs: { pace: 'equilibre', priority: 'confort', modes: { train: true, avion: true, bus: true, voiture: false } }, homeCity: 'paris', trips: [], tips: {} })
+let S = load()
+const R = { view: S.onboarded ? 'home' : 'onboard', tripId: null, tab: 'frise', sheet: null, ob: 0, draft: '', pendingCreate: null, openWhy: {}, dayIdx: null }
+let editHh = null
+
+function load() {
+  try { const raw = localStorage.getItem(KEY); if (raw) return Object.assign(DEFAULT(), JSON.parse(raw)) } catch (e) {}
+  return DEFAULT()
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch (e) {} }
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const trip = () => S.trips.find((t) => t.id === R.tripId)
+const hhOf = (t) => S.households.find((h) => h.id === (t && t.hhId)) || S.households.find((h) => h.id === S.activeHh) || S.households[0] || { id: 'tmp', name: 'Moi', adults: 1, children: [] }
+const issuesOf = (t) => checkTrip(t, hhOf(t), S.prefs, t.ignored || [])
+const worst = (list) => (list.some((x) => x.level === 'bad') ? 'bad' : list.some((x) => x.level === 'warn') ? 'warn' : 'ok')
+function toast(msg) {
+  const el = document.getElementById('toast')
+  el.textContent = msg; el.classList.add('on')
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600)
+}
+
+/* ---------- Rendu principal ---------- */
+const root = document.getElementById('app')
+function render() {
+  let html = ''
+  if (R.view === 'onboard') html = viewOnboard()
+  else if (R.view === 'trip' && trip()) html = viewTrip()
+  else if (R.view === 'settings') html = viewSettings()
+  else { R.view = 'home'; html = viewHome() }
+  root.innerHTML = html + (R.sheet ? viewSheet() : '')
+  afterRender()
+}
+function afterRender() {
+  document.querySelectorAll('.wheel').forEach(initWheel)
+  const inp = document.getElementById('describe')
+  if (inp && R.focusDescribe) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); R.focusDescribe = false }
+  const fr = document.querySelector('.frise-scroll')
+  if (fr && R.friseScroll != null) fr.scrollLeft = R.friseScroll
+}
+
+/* ---------- Foyer : éditeur (première ouverture et pastilles) ---------- */
+function hhEditor(hh) {
+  const av = []
+  for (let i = 0; i < hh.adults; i++) av.push(`<div class="av adult"><div class="face">${ICON.sun.replace('ic ', 'ic face-ic ')}</div><span>Adulte</span>${hh.adults > 1 ? `<button class="av-x" data-act="hh-rm-adult" aria-label="Retirer un adulte">${ICON.x}</button>` : ''}</div>`)
+  hh.children.forEach((c) => av.push(`<div class="av kid ${c.age < 2 ? 'baby' : ''}">
+      <div class="wheel" data-kid="${c.id}" data-age="${c.age}" role="listbox" aria-label="Âge de l'enfant">
+        ${Array.from({ length: 18 }, (_, a) => `<div class="w-row" data-age="${a}">${a < 2 ? (a === 0 ? '< 1' : '1') : a}</div>`).join('')}
+      </div>
+      <div class="w-btns"><button data-act="kid-age" data-id="${c.id}" data-d="-1" aria-label="Plus jeune">${ICON.minus}</button><button data-act="kid-age" data-id="${c.id}" data-d="1" aria-label="Plus âgé">${ICON.plus}</button></div>
+      <span>${c.age < 2 ? 'Bébé' : 'Enfant'} · ${c.age < 1 ? 'moins d\'1 an' : c.age + ' an' + (c.age > 1 ? 's' : '')}</span>
+      <button class="av-x" data-act="hh-rm-kid" data-id="${c.id}" aria-label="Retirer">${ICON.x}</button></div>`))
+  return `<div class="hh-ed">
+    <div class="avatars">${av.join('')}</div>
+    <div class="add-row">
+      <button class="chip-btn" data-act="hh-add" data-k="adult">${ICON.plus} Adulte</button>
+      <button class="chip-btn" data-act="hh-add" data-k="kid">${ICON.plus} Enfant</button>
+      <button class="chip-btn" data-act="hh-add" data-k="baby">${ICON.plus} Bébé</button>
+    </div>
+    <p class="hint">Faites tourner la roulette pour l'âge exact : il change les tarifs (train, avion), le lit bébé et les durées de trajet raisonnables.</p>
+    <label class="field"><span>Nom de ce foyer</span><input id="hh-name" value="${esc(hh.name)}" maxlength="30" data-input="hh-name"></label>
+  </div>`
+}
+function suggestName(hh) { return hh.children.length ? 'Ma famille' : hh.adults === 1 ? 'Moi' : hh.adults === 2 ? 'À deux' : 'Entre amis' }
+function initWheel(w) {
+  const rowH = 36, age = Number(w.dataset.age)
+  w.scrollTop = age * rowH
+  w.querySelectorAll('.w-row').forEach((r) => r.classList.toggle('sel', Number(r.dataset.age) === age))
+  let t
+  w.addEventListener('scroll', () => {
+    clearTimeout(t)
+    const a = Math.max(0, Math.min(17, Math.round(w.scrollTop / rowH)))
+    w.querySelectorAll('.w-row').forEach((r) => r.classList.toggle('sel', Number(r.dataset.age) === a))
+    t = setTimeout(() => { const kid = editHh && editHh.children.find((c) => c.id === w.dataset.kid); if (kid && kid.age !== a) { kid.age = a; render() } }, 160)
+  }, { passive: true })
+}
+
+/* ---------- Première ouverture ---------- */
+function viewOnboard() {
+  if (!editHh) editHh = S.households[0] ? clone(S.households[0]) : { id: uid(), name: 'Ma famille', adults: 2, children: [] }
+  const dots = `<div class="dots"><i class="${R.ob === 0 ? 'on' : ''}"></i><i class="${R.ob === 1 ? 'on' : ''}"></i></div>`
+  if (R.ob === 0) return `<main class="onboard">
+    <div class="ob-top"><div class="brand">${logo()}<b>Wayline</b></div><button class="link" data-act="ob-skip">Plus tard</button></div>
+    <h1>Qui voyage avec vous&nbsp;?</h1>
+    <p class="lead">C'est la seule chose à savoir pour afficher le vrai prix et un itinéraire adapté. Moins d'une minute, modifiable à tout moment.</p>
+    ${hhEditor(editHh)}
+    <div class="ob-foot">${dots}<button class="btn primary big" data-act="ob-next">Continuer</button></div>
+  </main>`
+  const p = S.prefs
+  const seg = (k, opts) => `<div class="seg" role="radiogroup">${opts.map(([v, l, s]) => `<button role="radio" aria-checked="${p[k] === v}" class="${p[k] === v ? 'on' : ''}" data-act="pref" data-k="${k}" data-v="${v}"><b>${l}</b>${s ? `<small>${s}</small>` : ''}</button>`).join('')}</div>`
+  return `<main class="onboard">
+    <div class="ob-top"><button class="icon-btn" data-act="ob-prev" aria-label="Retour">${ICON.back}</button><button class="link" data-act="ob-done">Passer</button></div>
+    <h1>Trois réglages, pas plus</h1>
+    <p class="lead">Le reste, Wayline l'apprend avec vous.</p>
+    <h3>Rythme</h3>${seg('pace', [['tranquille', 'Tranquille', 'peu d\'étapes'], ['equilibre', 'Équilibré', ''], ['intense', 'Intense', 'tout voir']])}
+    <h3>Ce qui compte le plus</h3>${seg('priority', [['prix', 'Le prix', ''], ['temps', 'Le temps', ''], ['confort', 'Le confort', '']])}
+    <h3>Transports acceptés</h3>
+    <div class="modes">${Object.keys(MODES).map((m) => `<button class="mode-tg ${p.modes[m] ? 'on' : ''}" data-act="mode" data-m="${m}" aria-pressed="${!!p.modes[m]}">${modeIcon(m)}<span>${MODES[m].label}</span></button>`).join('')}</div>
+    <div class="ob-foot">${dots}<button class="btn primary big" data-act="ob-done">C'est parti</button></div>
+  </main>`
+}
+function logo() { return `<svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="var(--brand)"/><path d="M7 25c5 0 5-9 10-9s5 9 10 9 4-5 6-7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/><circle cx="7" cy="25" r="2.6" fill="var(--sun)"/><circle cx="33" cy="18" r="2.6" fill="var(--sun)"/></svg>` }
+
+/* ---------- Accueil ---------- */
+const EXAMPLES = ['Rome, Florence puis Venise, 10 jours fin juillet, départ Paris', 'Lisbonne, Porto puis Madrid, 10 jours en avril, départ Lyon', 'Tokyo, Kyoto et Osaka, 2 semaines en octobre, départ Paris', 'Barcelone et Valence, 4 jours en mai, depuis Toulouse']
+function previewChips(text) {
+  if (!text.trim()) return ''
+  const p = parseTrip(text), origin = p.origin || S.homeCity
+  if (!p.stops.length) return `<div class="parse empty">${ICON.info} Citez au moins une ville (par exemple : « Lisbonne puis Porto, 6 jours en mai »).</div>`
+  const tot = p.nights.reduce((a, b) => a + b, 0)
+  return `<div class="parse">
+    <span class="pchip">${ICON.route} ${p.stops.map((k) => esc(CITIES[k].n)).join(' → ')}</span>
+    <span class="pchip">${tot} nuit${tot > 1 ? 's' : ''} (${p.nights.join(' + ')})</span>
+    <span class="pchip ${p.dateGuessed ? 'soft' : ''}">${p.dateGuessed ? 'Date à préciser : ' : 'Départ '}${fmtDay(p.start)}</span>
+    <span class="pchip ${p.origin ? '' : 'soft'}">depuis ${esc(CITIES[origin].n)}${p.roundTrip ? ', aller-retour' : ', aller simple'}</span>
+  </div>`
+}
+function viewHome() {
+  const hh = hhOf(null)
+  const trips = S.trips.slice().sort((a, b) => b.created - a.created)
+  return `<main class="home">
+    <header class="top"><div class="brand">${logo()}<b>Wayline</b><span class="beta">V${VERSION} · prototype</span></div><button class="icon-btn" data-act="go-settings" aria-label="Réglages">${ICON.gear}</button></header>
+    <section class="hero">
+      <button class="hh-pill" data-act="sheet" data-s="hh-active">${hhPills(hh)}<span class="pill-edit">Modifier</span></button>
+      <h1>Où allez-vous&nbsp;?</h1>
+      <div class="describe">
+        <textarea id="describe" rows="2" placeholder="Lisbonne, Porto puis Madrid, 10 jours en avril, départ Lyon" data-input="draft">${esc(R.draft)}</textarea>
+        <button class="mic" data-act="mic" aria-label="Dicter">${ICON.mic}</button>
+      </div>
+      <div id="preview">${previewChips(R.draft)}</div>
+      <button class="btn primary big wide" data-act="create" ${R.draft.trim() ? '' : 'disabled'}>${ICON.spark} Construire mon voyage</button>
+      <div class="examples">${EXAMPLES.map((e) => `<button class="ex" data-act="example" data-v="${esc(e)}">${esc(e)}</button>`).join('')}</div>
+    </section>
+    <section class="trips">
+      <h2>Mes voyages</h2>
+      ${trips.length ? trips.map(tripCard).join('') : `<div class="empty-card"><p>Aucun voyage pour l'instant. Décrivez-en un ci-dessus, ou ouvrez l'exemple pour voir la frise et le moteur de cohérence en action.</p><button class="btn" data-act="demo">Ouvrir le voyage exemple (Italie en famille)</button></div>`}
+    </section>
+    <p class="foot-note">${ICON.info} Prototype : prix, horaires et logements sont simulés pour tester l'expérience. Vos voyages restent sur cet appareil.</p>
+  </main>`
+}
+function hhPills(hh) {
+  const c = hhCounts(hh)
+  return `<span class="pills">${Array.from({ length: c.adults }, () => `<i class="p-ad"></i>`).join('')}${hh.children.map((k) => `<i class="p-kid">${k.age < 2 ? 'b' : k.age}</i>`).join('')}</span><span class="pill-name">${esc(hh.name)}</span>`
+}
+function tripCard(t) {
+  const hh = hhOf(t), iss = issuesOf(t), w = worst(iss), tot = totals(t), s = sched(t), days = s.end || 1
+  const bar = t.stops.map((st, i) => `<i style="flex:${st.nights};background:${cityColor(st.city)}" title="${esc(CITIES[st.city].n)}"></i>`).join('')
+  const nb = iss.filter((x) => x.level !== 'info').length
+  return `<button class="trip-card" data-act="open-trip" data-id="${t.id}">
+    <div class="tc-head"><b>${esc(tripTitle(t))}</b><span class="status ${w}">${w === 'ok' ? ICON.check + ' Tout s\'enchaîne' : ICON.alert + ' ' + nb + ' à vérifier'}</span></div>
+    <div class="tc-bar">${bar}</div>
+    <div class="tc-meta">${fmtShort(t.start)} → ${fmtShort(tripEnd(t))} · ${days} nuits · ${esc(hh.name)} · <b>${euro(tot.price)}</b></div>
+  </button>`
+}
+function cityColor(k) { const h = hash(k) % 360; return `hsl(${h} 55% var(--block-l))` }
+
+/* ---------- Voyage ---------- */
+function viewTrip() {
+  const t = trip(), hh = hhOf(t), tot = totals(t), iss = issuesOf(t), w = worst(iss), c = hhCounts(hh)
+  const tabs = [['frise', 'Frise'], ['scenarios', 'Scénarios'], ['panier', 'Sécuriser'], ['jour', 'Aujourd\'hui']]
+  let body = ''
+  if (R.tab === 'scenarios') body = tabScenarios(t, hh)
+  else if (R.tab === 'panier') body = tabCart(t, hh)
+  else if (R.tab === 'jour') body = tabToday(t, hh)
+  else body = tabFrise(t, hh, iss)
+  return `<main class="tripv">
+    <header class="t-top">
+      <button class="icon-btn" data-act="home" aria-label="Mes voyages">${ICON.back}</button>
+      <div class="t-title"><b>${esc(tripTitle(t))}</b><small>${fmtDay(t.start)} → ${fmtDay(tripEnd(t))} · depuis ${esc(CITIES[t.origin].n)}</small></div>
+      <button class="icon-btn" data-act="sheet" data-s="trip-set" aria-label="Paramètres du voyage">${ICON.gear}</button>
+    </header>
+    <div class="t-sum">
+      <button class="hh-pill small" data-act="sheet" data-s="hh-trip" aria-label="Modifier les voyageurs">${hhPills(hh)}<span class="pill-edit">${ICON.plus}</span></button>
+      <div class="kpis">
+        <div><b>${euro(tot.price)}</b><small>tout compris · ${euro(tot.price / Math.max(1, c.total))}/pers.</small></div>
+        <div><b>${fmtDur(tot.travel)}</b><small>de transport</small></div>
+        <div><b>${Math.round(tot.cancShare * 100)} %</b><small>annulable</small></div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${R.tab === k}" class="${R.tab === k ? 'on' : ''}" data-act="tab" data-k="${k}">${l}${k === 'frise' && w !== 'ok' ? `<i class="dot ${w}"></i>` : ''}</button>`).join('')}</nav>
+    <section class="t-body">${body}</section>
+  </main>`
+}
+
+function levelOf(iss, t, i) { const l = iss.filter((x) => x.where.t === t && x.where.i === i && x.level !== 'info'); return l.length ? worst(l) : 'ok' }
+function tabFrise(t, hh, iss) {
+  const nbBad = iss.filter((x) => x.level === 'bad').length, nbWarn = iss.filter((x) => x.level === 'warn').length
+  const banner = nbBad ? `<div class="banner bad">${ICON.alert}<div><b>${nbBad} conflit${nbBad > 1 ? 's' : ''}${nbWarn ? ` et ${nbWarn} point${nbWarn > 1 ? 's' : ''} d'attention` : ''}</b><small>Touchez un point rouge ou une alerte ci-dessous : la correction est proposée.</small></div></div>`
+    : nbWarn ? `<div class="banner warn">${ICON.alert}<div><b>Tout s'enchaîne, ${nbWarn} point${nbWarn > 1 ? 's' : ''} d'attention</b><small>Rien de bloquant, mais à regarder.</small></div></div>`
+      : `<div class="banner ok">${ICON.check}<div><b>Tout s'enchaîne</b><small>Nuits couvertes, horaires compatibles, accueil ouvert à chaque arrivée.</small></div></div>`
+  const tip = !S.tips.stretch ? `<div class="tip">${ICON.spark}<span>Étirez une étape avec la poignée <b>⟷</b> à droite de son bloc pour ajouter ou retirer une nuit. La frise recalcule tout.</span><button class="icon-btn sm" data-act="tip-ok" aria-label="Compris">${ICON.x}</button></div>` : ''
+  return `${banner}${tip}
+    <div class="frise-wrap">${friseHtml(t, hh, iss)}</div>
+    <div class="legend"><span><i class="lg ok"></i>tout s'enchaîne</span><span><i class="lg warn"></i>attention</span><span><i class="lg bad"></i>conflit</span><span>${ICON.lock} réservé</span></div>
+    ${flexHtml(t, hh)}
+    <div class="issues">${iss.length ? iss.map(issueHtml).join('') : ''}</div>
+    <button class="btn wide" data-act="sheet" data-s="addstop">${ICON.plus} Ajouter une étape</button>`
+}
+function friseHtml(t, hh, iss) {
+  const s = sched(t), days = s.end + 1, W = DAY_W, width = days * W
+  const head = Array.from({ length: days }, (_, d) => { const iso = addDays(t.start, d), dt = toDate(iso); return `<div class="dh ${dt.getUTCDay() % 6 === 0 ? 'we' : ''}" style="left:${d * W}px;width:${W}px"><small>${DAYS_SHORT[dt.getUTCDay()]}</small><b>${dt.getUTCDate()}</b></div>` }).join('')
+  const blocks = t.stops.map((st, i) => {
+    const lv = levelOf(iss, 'stop', i), left = s.offs[i] * W, w = st.nights * W
+    return `<div class="blk lv-${lv}" style="left:${left}px;width:${w}px;--c:${cityColor(st.city)}" data-act="sheet" data-s="stop" data-i="${i}">
+      <b>${esc(CITIES[st.city].n)}</b><small>${st.nights} nuit${st.nights > 1 ? 's' : ''}</small>
+      <span class="grip" data-grip="${i}" aria-label="Étirer ${esc(CITIES[st.city].n)}" title="Étirer">⟷</span></div>`
+  }).join('')
+  const legs = t.legs.map((l, i) => {
+    const lv = levelOf(iss, 'leg', i), x = (i < t.stops.length ? s.offs[i] : s.end) * W + (i === 0 ? 14 : 0)
+    const o = l.opt
+    return `<button class="leg lv-${lv}" style="left:${x}px" data-act="sheet" data-s="leg" data-i="${i}" aria-label="Trajet ${esc(CITIES[l.from].n)} vers ${esc(CITIES[l.to].n)}">
+      ${o ? modeIcon(o.mode) : ICON.alert}${l.booked ? `<i class="lk">${ICON.lock}</i>` : ''}<small>${o ? fmtTime(o.dep) : '?'}</small></button>`
+  }).join('')
+  const stays = t.stops.map((st, i) => {
+    const e = expectedStay(t, i), lv = levelOf(iss, 'stay', i)
+    const want = lv === 'ok' && st.stay ? '' : `<div class="want" style="left:${diffDays(t.start, e.from) * W}px;width:${Math.max(0, e.nights) * W}px"></div>`
+    if (!st.stay) return want + `<button class="stay lv-bad empty" style="left:${diffDays(t.start, e.from) * W + 4}px;width:${Math.max(1, e.nights) * W - 8}px" data-act="sheet" data-s="stop" data-i="${i}">${ICON.bed}<span>Aucun logement</span></button>`
+    const left = diffDays(t.start, st.stay.from) * W
+    return want + `<button class="stay lv-${lv}" style="left:${left + 4}px;width:${Math.max(1, st.stay.nights) * W - 8}px" data-act="sheet" data-s="stay" data-i="${i}">${st.stay.booked ? ICON.lock : ICON.bed}<span>${esc(st.stay.name)}</span></button>`
+  }).join('')
+  return `<div class="frise-scroll"><div class="frise" id="frise" style="width:${width + 24}px">
+    <div class="f-days">${head}</div>
+    <div class="f-stops">${blocks}</div>
+    <div class="f-legs">${legs}</div>
+    <div class="f-stays">${stays}</div>
+  </div></div>`
+}
+function flexHtml(t, hh) {
+  const f = flexPrices(t, hh)
+  if (!f) return `<div class="flex muted">${ICON.lock} Dates souples indisponibles : une partie du voyage est déjà réservée.</div>`
+  const cur = f.find((x) => x.k === 0).price, best = f.reduce((a, b) => (b.price < a.price ? b : a))
+  return `<div class="flex"><div class="flex-h"><b>Dates souples ± 2 jours</b>${best.k !== 0 ? `<small class="save">jusqu'à ${euro(cur - best.price)} d'économie</small>` : '<small>vos dates sont déjà les moins chères</small>'}</div>
+    <div class="flex-row">${f.map((x) => `<button class="fx ${x.k === 0 ? 'cur' : ''} ${x === best && x.k !== 0 ? 'best' : ''}" data-act="flex" data-k="${x.k}" ${x.k === 0 ? 'disabled' : ''}>
+      <small>${x.k === 0 ? 'vos dates' : (x.k > 0 ? '+' : '−') + Math.abs(x.k) + ' j'}</small><b>${fmtShort(x.start)}</b><span>${x.k === 0 ? euro(x.price) : signedEuro(x.price - cur)}</span></button>`).join('')}</div></div>`
+}
+function issueHtml(x) {
+  const open = R.openWhy[x.key]
+  return `<div class="issue ${x.level}">
+    <div class="is-h">${x.level === 'info' ? ICON.info : ICON.alert}<b>${esc(x.title)}</b></div>
+    <p class="why">${esc(x.why)}</p>
+    ${x.fixes.length ? `<div class="fixes">${x.fixes.map((f, k) => `<button class="btn fix ${k === 0 ? 'primary' : ''}" data-act="fix" data-key="${esc(x.key)}" data-k="${k}">${esc(f.label)}</button>`).join('')}</div>` : ''}
+    ${x.level !== 'info' ? `<button class="link sm" data-act="ignore" data-key="${esc(x.key)}">Garder ainsi</button>` : ''}
+  </div>`
+}
+
+/* ---------- Scénarios ---------- */
+function tabScenarios(t, hh) {
+  const list = scenarios(t, hh, S.prefs), c = hhCounts(hh)
+  const pr = { prix: 'le prix', temps: 'le temps', confort: 'le confort' }[S.prefs.priority]
+  return `<p class="lead sm">Trois itinéraires complets pour <b>${esc(hhLabel(hh))}</b>, classés selon votre priorité (${pr}). Prix total pour tout le foyer.</p>
+  <div class="cards">${list.map((s) => {
+    const cur = t.strategy === s.key
+    const segs = s.trip.legs.map((l) => (l.opt ? `<span class="seg-m">${modeIcon(l.opt.mode)}<small>${fmtDur(l.opt.door)}</small></span>` : '')).join('<i class="sep"></i>')
+    return `<article class="card ${s.recommended ? 'rec' : ''} ${cur ? 'cur' : ''}">
+      <div class="c-top"><h3>${s.title}</h3>${s.recommended ? `<span class="badge">${ICON.spark} Recommandé pour vous</span>` : ''}${cur ? '<span class="badge plain">Votre choix actuel</span>' : ''}</div>
+      <div class="c-price"><b>${euro(s.tot.price)}</b><small>${euro(s.tot.price / Math.max(1, c.total))} par personne</small></div>
+      <div class="c-kpi"><span><b>${fmtDur(s.tot.travel)}</b> transport</span><span><b>${s.tot.changes}</b> changement${s.tot.changes > 1 ? 's' : ''}</span><span><b>${Math.round(s.tot.cancShare * 100)} %</b> annulable</span></div>
+      <div class="c-legs">${segs}</div>
+      <div class="c-check ${s.bad ? 'bad' : s.warn ? 'warn' : 'ok'}">${s.bad ? ICON.alert + ` ${s.bad} conflit${s.bad > 1 ? 's' : ''} à corriger` : s.warn ? ICON.alert + ` ${s.warn} point${s.warn > 1 ? 's' : ''} d'attention` : ICON.check + ' Tout s\'enchaîne'}</div>
+      ${s.bad + s.warn ? `<ul class="c-iss">${s.issues.filter((x) => x.level !== 'info').slice(0, 3).map((x) => `<li class="${x.level}">${esc(x.title)}</li>`).join('')}</ul>` : ''}
+      <button class="link sm" data-act="why" data-k="${s.key}">Pourquoi ce choix&nbsp;?</button>
+      ${R.openWhy['sc-' + s.key] ? `<p class="why">${esc(s.why)}</p>` : ''}
+      <button class="btn ${s.recommended ? 'primary' : ''} wide" data-act="choose" data-k="${s.key}">${cur ? 'Réappliquer ce scénario' : 'Choisir ce scénario'}</button>
+    </article>`
+  }).join('')}</div>
+  <p class="foot-note">${ICON.info} Les éléments déjà réservés sont conservés dans chaque scénario.</p>`
+}
+
+/* ---------- Sécuriser (panier) ---------- */
+function cartItems(t, hh) {
+  const items = [], peak = (iso) => [6, 7].includes(toDate(iso).getUTCMonth())
+  t.legs.forEach((l, i) => {
+    if (!l.opt) return
+    const vol = l.opt.mode === 'avion' ? 3 : l.opt.mode === 'train' ? 2 : l.opt.mode === 'bus' ? 1 : 0
+    items.push({ kind: 'leg', i, vol, price: l.opt.price, booked: l.booked, watch: l.watch, canc: l.opt.cancellable, date: l.date,
+      title: `${MODES[l.opt.mode].label} ${CITIES[l.from].n} → ${CITIES[l.to].n}`, sub: `${fmtDay(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)}${l.opt.arrOff ? ' (+1 j)' : ''} · ${l.opt.label}`,
+      hint: l.opt.mode === 'avion' ? 'Les prix des vols bougent le plus vite.' : l.opt.mode === 'train' ? 'Les petits prix train partent tôt.' : l.opt.mode === 'voiture' ? 'Rien à réserver : budget carburant et péages.' : '',
+      url: partnerUrl(t, hh, 'leg', i) })
+  })
+  t.stops.forEach((st, i) => {
+    if (!st.stay) return
+    const s = st.stay, fam = hhCounts(hh).persons > 2
+    items.push({ kind: 'stay', i, vol: (fam ? 2 : 1) + (peak(s.from) ? 1.5 : 0), price: s.total, booked: s.booked, watch: s.watch, canc: s.cancellable, date: s.from,
+      title: `${s.name}, ${CITIES[st.city].n}`, sub: `${fmtShort(s.from)} → ${fmtShort(addDays(s.from, s.nights))} · ${s.nights} nuit${s.nights > 1 ? 's' : ''} · ${s.units > 1 ? s.units + ' unités · ' : ''}${euro(s.priceNight)}/nuit`,
+      hint: fam && peak(s.from) ? 'Logements familiaux rares en été : à sécuriser en premier.' : fam ? 'Peu de logements pour ce nombre de voyageurs.' : '',
+      url: partnerUrl(t, hh, 'stay', i) })
+  })
+  return items.sort((a, b) => (b.vol + (b.canc ? 0.6 : 0)) - (a.vol + (a.canc ? 0.6 : 0)))
+}
+function partnerUrl(t, hh, kind, i) {
+  const enc = encodeURIComponent
+  if (kind === 'stay') {
+    const s = t.stops[i].stay, c = hhCounts(hh)
+    return `https://www.booking.com/searchresults.fr.html?ss=${enc(CITIES[s.city].n)}&checkin=${s.from}&checkout=${addDays(s.from, s.nights)}&group_adults=${c.adults}&no_rooms=${s.units}&group_children=${c.kids.length}${c.kids.map((a) => '&age=' + a).join('')}`
+  }
+  const l = t.legs[i], A = CITIES[l.from].n, B = CITIES[l.to].n
+  if (l.opt.mode === 'avion') return `https://www.google.com/travel/flights?hl=fr&q=${enc(`vols ${A} ${B} ${l.date}`)}`
+  if (l.opt.mode === 'voiture') return `https://www.google.com/maps/dir/?api=1&origin=${enc(A)}&destination=${enc(B)}&travelmode=driving`
+  return 'https://www.omio.fr/'
+}
+function tabCart(t, hh) {
+  const items = cartItems(t, hh), done = items.filter((x) => x.booked).length, tot = items.reduce((a, b) => a + b.price, 0)
+  const iss = issuesOf(t), bad = iss.filter((x) => x.level === 'bad').length
+  return `<div class="cart-head">
+      <div class="prog"><div style="width:${items.length ? (done / items.length) * 100 : 0}%"></div></div>
+      <p><b>${done}/${items.length}</b> éléments sécurisés · total ${euro(tot)}</p>
+    </div>
+    ${bad ? `<div class="banner bad">${ICON.alert}<div><b>Corrigez d'abord ${bad} conflit${bad > 1 ? 's' : ''}</b><small>Réserver maintenant figerait une erreur. <button class="link" data-act="tab" data-k="frise">Voir la frise</button></small></div></div>` : ''}
+    <p class="lead sm">Ordre conseillé : ce qui risque de partir ou de monter d'abord, les options annulables en tête.</p>
+    <ol class="cart">${items.map((x, n) => `<li class="ci ${x.booked ? 'done' : ''}">
+      <div class="ci-n">${x.booked ? ICON.check : n + 1}</div>
+      <div class="ci-b">
+        <div class="ci-t"><b>${esc(x.title)}</b><span>${euro(x.price)}</span></div>
+        <small>${esc(x.sub)}</small>
+        <div class="tags">${x.canc ? '<span class="tag ok">Annulable</span>' : '<span class="tag">Non annulable</span>'}${x.hint ? `<span class="tag soft">${esc(x.hint)}</span>` : ''}</div>
+        <div class="ci-a">
+          <a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener">${ICON.link} Chez le partenaire</a>
+          <button class="btn sm ${x.booked ? '' : 'primary'}" data-act="book" data-kind="${x.kind}" data-i="${x.i}">${x.booked ? 'Annuler le marquage' : 'J\'ai réservé'}</button>
+          <button class="icon-btn sm ${x.watch ? 'on' : ''}" data-act="watch" data-kind="${x.kind}" data-i="${x.i}" aria-pressed="${!!x.watch}" title="Surveiller le prix">${ICON.bell}</button>
+        </div>
+      </div></li>`).join('')}</ol>
+    <div class="legal">${ICON.info}<p>Version 1 en <b>redirection</b> : chaque prestation est vendue séparément par le partenaire, ce n'est pas un forfait touristique. Marquez « J'ai réservé » une fois la réservation faite : l'élément est verrouillé sur la frise et le moteur vérifie que le reste suit. La réservation intégrée en un geste et la veille de prix arrivent dans une prochaine version (la cloche note seulement votre intérêt).</p></div>`
+}
+
+/* ---------- Aujourd'hui ---------- */
+function tabToday(t, hh) {
+  const s = sched(t), days = s.end + 1, today = todayIso()
+  let d = R.dayIdx
+  if (d == null) { const k = diffDays(t.start, today); d = k >= 0 && k < days ? k : 0 }
+  const iso = addDays(t.start, d)
+  const chips = Array.from({ length: days }, (_, k) => { const x = addDays(t.start, k); return `<button class="dchip ${k === d ? 'on' : ''}" data-act="day" data-k="${k}"><small>${DAYS_SHORT[toDate(x).getUTCDay()]}</small><b>${toDate(x).getUTCDate()}</b></button>` }).join('')
+  const legsToday = t.legs.map((l, i) => ({ l, i })).filter(({ l }) => l.date === iso && l.opt)
+  const stIdx = t.stops.findIndex((st) => st.stay && stayDates(st.stay).includes(iso))
+  const sleep = stIdx >= 0 ? t.stops[stIdx] : null
+  const legCards = legsToday.map(({ l }) => `<div class="today-card">
+      <div class="tc-k">${modeIcon(l.opt.mode)} ${MODES[l.opt.mode].label} · ${esc(l.opt.label)}</div>
+      <div class="tt"><div><b>${fmtTime(l.opt.dep)}</b><small>${esc(l.opt.depSt)}</small></div><i class="arrow"></i><div><b>${fmtTime(l.opt.arrMin)}${l.opt.arrOff ? ' <sup>+1</sup>' : ''}</b><small>${esc(l.opt.arrSt)}</small></div></div>
+      <div class="tags">${l.booked ? '<span class="tag ok">' + ICON.ticket + ' Billet enregistré</span>' : '<span class="tag warn">Pas encore réservé</span>'}${l.opt.changes ? `<span class="tag">${l.opt.changes} changement${l.opt.changes > 1 ? 's' : ''}</span>` : '<span class="tag">Direct</span>'}<span class="tag">${fmtDur(l.opt.dur)}</span></div>
+    </div>`).join('')
+  const arriving = sleep && sleep.stay.from === iso
+  const stayCard = sleep ? `<div class="today-card">
+      <div class="tc-k">${ICON.bed} Ce soir à ${esc(CITIES[sleep.city].n)}</div>
+      <b class="big">${esc(sleep.stay.name)}</b>
+      <small>Quartier ${esc(sleep.stay.q)} · adresse exacte après réservation</small>
+      <div class="tags">${arriving ? `<span class="tag">Arrivée ${sleep.stay.checkin} – ${sleep.stay.until === '24:00' ? '24 h/24' : sleep.stay.until}</span>` : ''}<span class="tag">Départ avant ${sleep.stay.checkout}</span>${sleep.stay.booked ? '<span class="tag ok">Réservé</span>' : '<span class="tag warn">Pas encore réservé</span>'}</div>
+    </div>` : d === days - 1 ? `<div class="today-card"><div class="tc-k">${ICON.route} Retour</div><b class="big">Dernier jour du voyage</b></div>` : `<div class="today-card bad"><div class="tc-k">${ICON.alert} Pas de logement cette nuit</div><button class="link" data-act="tab" data-k="frise">Corriger sur la frise</button></div>`
+  return `<div class="day-chips">${chips}</div>
+    <h2 class="day-title">${fmtDayLong(iso)}${iso === today ? ' · aujourd\'hui' : ''}</h2>
+    ${legCards || ''}${stayCard}
+    <p class="foot-note">${ICON.check} Cet écran fonctionne aussi sans réseau, une fois l'application ouverte une première fois.</p>`
+}
+
+/* ---------- Réglages ---------- */
+function viewSettings() {
+  const p = S.prefs
+  const seg = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button class="${p[k] === v ? 'on' : ''}" data-act="pref" data-k="${k}" data-v="${v}"><b>${l}</b></button>`).join('')}</div>`
+  return `<main class="settings">
+    <header class="top"><button class="icon-btn" data-act="home" aria-label="Retour">${ICON.back}</button><h1>Réglages</h1><span></span></header>
+    <section><h2>Mes foyers</h2>
+      ${S.households.map((h) => `<div class="row-hh ${h.id === S.activeHh ? 'on' : ''}"><button class="hh-pill" data-act="hh-activate" data-id="${h.id}">${hhPills(h)}</button>
+        <div class="row-a"><button class="btn sm" data-act="sheet" data-s="hh-edit" data-id="${h.id}">Modifier</button>${S.households.length > 1 ? `<button class="icon-btn sm" data-act="hh-del" data-id="${h.id}" aria-label="Supprimer">${ICON.x}</button>` : ''}</div></div>`).join('')}
+      <button class="btn wide" data-act="sheet" data-s="hh-new">${ICON.plus} Ajouter un foyer (ex. « Week-end entre amis »)</button>
+      <p class="hint">Le foyer actif (surligné) sert aux nouveaux voyages.</p>
+    </section>
+    <section><h2>Préférences</h2>
+      <h3>Rythme</h3>${seg('pace', [['tranquille', 'Tranquille'], ['equilibre', 'Équilibré'], ['intense', 'Intense']])}
+      <h3>Priorité</h3>${seg('priority', [['prix', 'Prix'], ['temps', 'Temps'], ['confort', 'Confort']])}
+      <h3>Transports acceptés</h3><div class="modes">${Object.keys(MODES).map((m) => `<button class="mode-tg ${p.modes[m] ? 'on' : ''}" data-act="mode" data-m="${m}">${modeIcon(m)}<span>${MODES[m].label}</span></button>`).join('')}</div>
+      <label class="field"><span>Ville de départ habituelle</span><select data-change="home-city">${cityOptions(S.homeCity)}</select></label>
+    </section>
+    <section><h2>Mes données</h2>
+      <p class="hint">Tout reste sur cet appareil. Pour changer d'appareil : enregistrez une sauvegarde, puis ouvrez-la sur l'autre.</p>
+      <div class="row-btns"><button class="btn" data-act="export">Enregistrer une sauvegarde</button><label class="btn">Ouvrir une sauvegarde…<input type="file" accept=".json,application/json" data-change="import" hidden></label></div>
+      <button class="link danger" data-act="reset">Tout effacer et recommencer</button>
+    </section>
+    <section><h2>À propos</h2><p class="hint">Wayline V${VERSION}, prototype. Les prix, horaires, gares et logements sont simulés à partir des distances réelles entre villes, pour tester l'expérience : ils ne correspondent pas à des offres réelles. Les liens « Chez le partenaire » ouvrent une vraie recherche.</p></section>
+  </main>`
+}
+function cityOptions(sel) { return Object.entries(CITIES).sort((a, b) => a[1].n.localeCompare(b[1].n)).map(([k, c]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(c.n)}</option>`).join('') }
+
+/* ---------- Feuilles (panneaux du bas) ---------- */
+function viewSheet() {
+  const sh = R.sheet, t = trip(), hh = t ? hhOf(t) : hhOf(null)
+  let title = '', body = ''
+  if (sh.s.startsWith('hh')) {
+    title = sh.s === 'hh-trip' ? 'Qui voyage ?' : sh.s === 'hh-new' ? 'Nouveau foyer' : 'Modifier le foyer'
+    body = hhEditor(editHh) + `${sh.s === 'hh-trip' ? '<p class="hint">Les prix et logements non réservés se recalculent pour ce foyer.</p>' : ''}<button class="btn primary big wide" data-act="hh-save">Enregistrer</button>`
+  } else if (sh.s === 'stop') {
+    const st = t.stops[sh.i], C = CITIES[st.city], e = expectedStay(t, sh.i)
+    title = C.n
+    body = `<div class="stepper"><span>Nuits à ${esc(C.n)}</span><button class="icon-btn" data-act="nights" data-i="${sh.i}" data-d="-1" ${st.nights <= 1 ? 'disabled' : ''} aria-label="Une nuit de moins">${ICON.minus}</button><b>${st.nights}</b><button class="icon-btn" data-act="nights" data-i="${sh.i}" data-d="1" aria-label="Une nuit de plus">${ICON.plus}</button></div>
+      <p class="hint">Du ${fmtDay(e.from)} au ${fmtDay(addDays(e.from, e.nights))}.</p>
+      <h3>Logement</h3>
+      ${['confort', 'std', 'eco'].map((tier) => { const s = makeStay(st.city, tier, e.from, e.nights, hh), on = st.stay && st.stay.tier === tier; return `<button class="opt ${on ? 'on' : ''}" data-act="tier" data-i="${sh.i}" data-tier="${tier}" ${st.stay && st.stay.booked ? 'disabled' : ''}><div><b>${TIERS[tier].long}</b><small>${esc(TIERS[tier].perks)} · ${TIERS[tier].cancellable ? 'annulable' : 'non annulable'}${s.units > 1 ? ' · ' + s.units + ' unités' : ''}</small></div><span>${euro(s.total)}</span></button>` }).join('')}
+      ${st.stay && st.stay.booked ? `<p class="hint">${ICON.lock} Logement réservé : changez-le depuis « Sécuriser ».</p>` : ''}
+      <div class="row-btns"><button class="btn" data-act="move-stop" data-i="${sh.i}" data-d="-1" ${sh.i === 0 ? 'disabled' : ''}>Avancer l'étape</button><button class="btn" data-act="move-stop" data-i="${sh.i}" data-d="1" ${sh.i === t.stops.length - 1 ? 'disabled' : ''}>Reculer l'étape</button></div>
+      ${t.stops.length > 1 ? `<button class="link danger" data-act="rm-stop" data-i="${sh.i}">Retirer ${esc(C.n)} du voyage</button>` : ''}`
+  } else if (sh.s === 'stay') {
+    const st = t.stops[sh.i], s = st.stay
+    title = s.name
+    body = `<p><b>${esc(TIERS[s.tier].long)}</b> · quartier ${esc(s.q)}, ${esc(CITIES[st.city].n)}</p>
+      <div class="facts"><div><small>Arrivée</small><b>${fmtDay(s.from)}</b><small>${s.checkin} – ${s.until === '24:00' ? '24 h/24' : s.until}</small></div><div><small>Départ</small><b>${fmtDay(addDays(s.from, s.nights))}</b><small>avant ${s.checkout}</small></div><div><small>Prix</small><b>${euro(s.total)}</b><small>${euro(s.priceNight)}/nuit${s.units > 1 ? ' · ' + s.units + ' unités' : ''}</small></div></div>
+      <p class="hint">${esc(TIERS[s.tier].perks)} · ${s.cancellable ? 'annulation gratuite jusqu\'à 48 h avant' : 'non annulable'}.</p>
+      <div class="row-btns"><button class="btn ${s.booked ? '' : 'primary'}" data-act="book" data-kind="stay" data-i="${sh.i}">${s.booked ? ICON.lock + ' Réservé (annuler le marquage)' : 'J\'ai réservé ce logement'}</button><button class="btn" data-act="sheet" data-s="stop" data-i="${sh.i}">Changer de formule</button></div>`
+  } else if (sh.s === 'leg') {
+    const l = t.legs[sh.i], o = l.opt, exp = legExpectedDate(t, sh.i)
+    title = `${CITIES[l.from].n} → ${CITIES[l.to].n}`
+    const opts = legOptions(l.from, l.to, exp, hh).sort((a, b) => a.dep - b.dep)
+    body = `<p class="hint">${fmtDayLong(exp)} · ${l.booked ? ICON.lock + ' billet réservé, ' + (o.cancellable ? 'échangeable' : 'non échangeable') : 'choisissez votre départ'}</p>
+      <div class="opts">${opts.map((x) => `<button class="opt ${o && x.key === o.key ? 'on' : ''} ${S.prefs.modes[x.mode] ? '' : 'off'}" data-act="pick-leg" data-i="${sh.i}" data-key="${x.key}" ${l.booked ? 'disabled' : ''}>
+        <div class="om">${modeIcon(x.mode)}</div>
+        <div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''} (${x.conn} min)` : ' · direct'}${x.cancellable ? ' · échangeable' : ''}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}</small></div>
+        <span>${euro(x.price)}</span></button>`).join('')}</div>
+      <p class="hint">Prix pour ${esc(hhLabel(hh))}, tarifs enfants appliqués. Les modes que vous n'acceptez pas sont grisés.</p>
+      ${o ? `<button class="btn ${l.booked ? '' : 'primary'} wide" data-act="book" data-kind="leg" data-i="${sh.i}">${l.booked ? 'Annuler le marquage « réservé »' : 'J\'ai réservé ce trajet'}</button>` : ''}`
+  } else if (sh.s === 'addstop') {
+    title = 'Ajouter une étape'
+    body = `<label class="field"><span>Ville</span><select id="new-city">${cityOptions(t.stops[t.stops.length - 1].city === 'paris' ? 'lyon' : 'paris')}</select></label>
+      <label class="field"><span>Position</span><select id="new-pos">${t.stops.map((s, i) => `<option value="${i + 1}" ${i === t.stops.length - 1 ? 'selected' : ''}>Après ${esc(CITIES[s.city].n)}</option>`).join('')}<option value="0">En premier</option></select></label>
+      <div class="stepper"><span>Nuits</span><b id="new-n">2</b></div>
+      <button class="btn primary big wide" data-act="add-stop">Ajouter</button>`
+  } else if (sh.s === 'trip-set') {
+    title = 'Paramètres du voyage'
+    body = `<label class="field"><span>Date de départ</span><input type="date" value="${t.start}" data-change="trip-start"></label>
+      <label class="field"><span>Ville de départ</span><select data-change="trip-origin">${cityOptions(t.origin)}</select></label>
+      <label class="check"><input type="checkbox" ${t.roundTrip ? 'checked' : ''} data-change="trip-round"> Revenir à ${esc(CITIES[t.origin].n)} à la fin</label>
+      <label class="field"><span>Foyer</span><select data-change="trip-hh">${S.households.map((h) => `<option value="${h.id}" ${h.id === hh.id ? 'selected' : ''}>${esc(h.name)} (${esc(hhLabel(h))})</option>`).join('')}</select></label>
+      <button class="link danger" data-act="del-trip">Supprimer ce voyage</button>`
+  }
+  return `<div class="sheet-bg" data-act="close-sheet"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="sh-grab"></div><div class="sh-h"><h2>${esc(title)}</h2><button class="icon-btn" data-act="close-sheet" aria-label="Fermer">${ICON.x}</button></div><div class="sh-b">${body}</div></div>`
+}
+
+/* ---------- Actions ---------- */
+function openSheet(s, extra) {
+  R.sheet = Object.assign({ s }, extra || {})
+  if (s === 'hh-trip') editHh = clone(hhOf(trip()))
+  else if (s === 'hh-active') { editHh = clone(hhOf(null)); R.sheet.s = 'hh-edit'; R.sheet.id = editHh.id }
+  else if (s === 'hh-edit') editHh = clone(S.households.find((h) => h.id === extra.id))
+  else if (s === 'hh-new') editHh = { id: uid(), name: 'Entre amis', adults: 4, children: [], isNew: true }
+  render()
+}
+function commitTrip(t, reprice) { sync(t, hhOf(t), reprice); save(); render() }
+function createTrip(text) {
+  const p = parseTrip(text)
+  if (!p.stops.length) { toast('Je n\'ai reconnu aucune ville. Essayez « Lisbonne puis Porto, 6 jours en mai ».'); return }
+  if (!S.households.length) { R.pendingCreate = text; R.view = 'onboard'; R.ob = 0; editHh = null; toast('Dites-moi d\'abord qui voyage : sans cela, pas de prix juste.'); render(); return }
+  const hh = hhOf(null), t = newTrip(p, S.homeCity)
+  t.hhId = hh.id
+  const sc = scenarios(t, hh, S.prefs), rec = sc.find((s) => s.recommended)
+  Object.assign(t, rec.trip, { id: t.id, created: t.created, hhId: hh.id })
+  S.trips.push(t); save()
+  R.view = 'trip'; R.tripId = t.id; R.tab = 'scenarios'; R.draft = ''; R.dayIdx = null; R.friseScroll = 0
+  render(); window.scrollTo(0, 0)
+}
+function createDemo() {
+  const hh = hhOf(null)
+  const p = parseTrip('Rome, Florence puis Venise, 10 jours fin juillet, départ Paris')
+  const t = newTrip(p, 'paris'); t.hhId = hh.id
+  const sc = scenarios(t, hh, S.prefs), calm = sc.find((s) => s.key === 'calm')
+  Object.assign(t, calm.trip, { id: t.id, created: t.created, hhId: hh.id })
+  const v = t.stops[2].stay; v.booked = true; v.paxSig = paxSig(hh); v.paxLabel = hhLabel(hh)
+  t.demo = true
+  S.trips.push(t); save()
+  R.view = 'trip'; R.tripId = t.id; R.tab = 'frise'; R.dayIdx = null
+  render()
+  toast('Le logement de Venise est déjà réservé. Étirez Florence d\'une nuit pour voir le moteur réagir.')
+}
+function ensureHh() { if (!S.households.find((h) => h.id === editHh.id)) S.households.push(editHh); if (!S.activeHh) S.activeHh = editHh.id }
+function saveHh() {
+  const name = (document.getElementById('hh-name') || {}).value
+  if (name != null) editHh.name = name.trim() || suggestName(editHh)
+  delete editHh.isNew
+  const i = S.households.findIndex((h) => h.id === editHh.id)
+  if (i >= 0) S.households[i] = editHh; else S.households.push(editHh)
+  if (!S.activeHh) S.activeHh = editHh.id
+  S.trips.filter((t) => t.hhId === editHh.id).forEach((t) => sync(t, editHh, true))
+  save()
+}
+
+const ACTIONS = {
+  'ob-skip': () => { S.onboarded = true; save(); R.view = 'home'; render() },
+  'ob-next': () => { saveHhFromOnboard(); R.ob = 1; render() },
+  'ob-prev': () => { R.ob = 0; render() },
+  'ob-done': () => {
+    saveHhFromOnboard(); S.onboarded = true; save(); R.view = 'home'; editHh = null
+    if (R.pendingCreate) { const tx = R.pendingCreate; R.pendingCreate = null; createTrip(tx) } else render()
+  },
+  'hh-add': (el) => {
+    const k = el.dataset.k
+    if (k === 'adult') editHh.adults = Math.min(12, editHh.adults + 1)
+    else editHh.children.push({ id: uid(), age: k === 'baby' ? 0 : 6 })
+    if (R.view === 'onboard') editHh.name = suggestName(editHh)
+    render()
+  },
+  'hh-rm-adult': () => { editHh.adults = Math.max(1, editHh.adults - 1); if (R.view === 'onboard') editHh.name = suggestName(editHh); render() },
+  'hh-rm-kid': (el) => { editHh.children = editHh.children.filter((c) => c.id !== el.dataset.id); if (R.view === 'onboard') editHh.name = suggestName(editHh); render() },
+  'kid-age': (el) => { const c = editHh.children.find((x) => x.id === el.dataset.id); c.age = Math.max(0, Math.min(17, c.age + Number(el.dataset.d))); render() },
+  'hh-save': () => {
+    saveHh()
+    if (R.sheet.s === 'hh-trip' && trip()) trip().hhId = editHh.id
+    if (R.sheet.s === 'hh-new') S.activeHh = editHh.id
+    save(); R.sheet = null; render(); toast('Foyer enregistré. Les prix ont été recalculés.')
+  },
+  'hh-activate': (el) => { S.activeHh = el.dataset.id; save(); render() },
+  'hh-del': (el) => { const id = el.dataset.id; S.households = S.households.filter((h) => h.id !== id); if (S.activeHh === id) S.activeHh = S.households[0].id; S.trips.forEach((t) => { if (t.hhId === id) t.hhId = S.activeHh }); save(); render() },
+  pref: (el) => { S.prefs[el.dataset.k] = el.dataset.v; save(); render() },
+  mode: (el) => { const m = el.dataset.m; S.prefs.modes[m] = !S.prefs.modes[m]; if (!Object.values(S.prefs.modes).some(Boolean)) S.prefs.modes[m] = true; save(); render() },
+  'go-settings': () => { R.view = 'settings'; render() },
+  home: () => { R.view = 'home'; R.sheet = null; render() },
+  example: (el) => { R.draft = el.dataset.v; R.focusDescribe = true; render() },
+  create: () => createTrip(R.draft),
+  demo: () => createDemo(),
+  'open-trip': (el) => { R.view = 'trip'; R.tripId = el.dataset.id; R.tab = 'frise'; R.dayIdx = null; R.friseScroll = 0; render(); window.scrollTo(0, 0) },
+  tab: (el) => { R.tab = el.dataset.k; R.sheet = null; render() },
+  sheet: (el) => openSheet(el.dataset.s, { i: el.dataset.i != null ? Number(el.dataset.i) : undefined, id: el.dataset.id }),
+  'close-sheet': () => { R.sheet = null; render() },
+  'tip-ok': () => { S.tips.stretch = true; save(); render() },
+  fix: (el) => {
+    const t = trip(), x = issuesOf(t).find((i) => i.key === el.dataset.key)
+    if (!x) return render()
+    x.fixes[Number(el.dataset.k)].run(t); commitTrip(t); toast('Corrigé. La frise a été recalculée.')
+  },
+  ignore: (el) => { const t = trip(); (t.ignored = t.ignored || []).push(el.dataset.key); save(); render() },
+  flex: (el) => { const t = trip(); t.start = addDays(t.start, Number(el.dataset.k)); commitTrip(t, true); toast('Dates décalées au ' + fmtDay(t.start) + '.') },
+  why: (el) => { const k = 'sc-' + el.dataset.k; R.openWhy[k] = !R.openWhy[k]; render() },
+  choose: (el) => {
+    const t = trip(), hh = hhOf(t), sc = buildScenario(t, hh, S.prefs, el.dataset.k)
+    Object.assign(t, sc, { id: t.id, created: t.created, hhId: t.hhId, ignored: [] })
+    save(); R.tab = 'frise'; render(); toast(`Scénario « ${STRATS[el.dataset.k].title.toLowerCase()} » appliqué.`)
+  },
+  book: (el) => {
+    const t = trip(), hh = hhOf(t), i = Number(el.dataset.i)
+    const item = el.dataset.kind === 'leg' ? t.legs[i] : t.stops[i].stay
+    item.booked = !item.booked
+    item.paxSig = item.booked ? paxSig(hh) : null; item.paxLabel = item.booked ? hhLabel(hh) : null
+    R.sheet = null
+    commitTrip(t); toast(item.booked ? 'Marqué comme réservé : verrouillé sur la frise.' : 'Marquage retiré.')
+  },
+  watch: (el) => { const t = trip(), i = Number(el.dataset.i), item = el.dataset.kind === 'leg' ? t.legs[i] : t.stops[i].stay; item.watch = !item.watch; save(); render(); toast(item.watch ? 'Noté. La veille de prix arrive dans une prochaine version.' : 'Veille retirée.') },
+  day: (el) => { R.dayIdx = Number(el.dataset.k); render() },
+  nights: (el) => { const t = trip(), i = Number(el.dataset.i); t.stops[i].nights = Math.max(1, t.stops[i].nights + Number(el.dataset.d)); commitTrip(t) },
+  tier: (el) => { const t = trip(), i = Number(el.dataset.i), e = expectedStay(t, i); t.stops[i].stay = makeStay(t.stops[i].city, el.dataset.tier, e.from, e.nights, hhOf(t)); commitTrip(t) },
+  'pick-leg': (el) => { const t = trip(), i = Number(el.dataset.i), l = t.legs[i], exp = legExpectedDate(t, i); l.opt = legOptions(l.from, l.to, exp, hhOf(t)).find((x) => x.key === el.dataset.key); l.date = exp; commitTrip(t) },
+  'move-stop': (el) => { const t = trip(), i = Number(el.dataset.i), j = i + Number(el.dataset.d); [t.stops[i], t.stops[j]] = [t.stops[j], t.stops[i]]; R.sheet = null; commitTrip(t) },
+  'rm-stop': (el) => { const t = trip(); t.stops.splice(Number(el.dataset.i), 1); R.sheet = null; commitTrip(t) },
+  'add-stop': () => {
+    const t = trip(), city = document.getElementById('new-city').value, pos = Number(document.getElementById('new-pos').value), hh = hhOf(t)
+    t.stops.splice(pos, 0, { id: uid(), city, nights: 2, stay: null })
+    sync(t, hh)
+    const e = expectedStay(t, pos); t.stops[pos].stay = makeStay(city, STRATS[t.strategy || 'calm'].tier(hh), e.from, e.nights, hh)
+    R.sheet = null; commitTrip(t); toast(`${CITIES[city].n} ajoutée. Vérifiez la frise.`)
+  },
+  'del-trip': () => { if (!confirmInline('del')) return; S.trips = S.trips.filter((x) => x.id !== R.tripId); save(); R.sheet = null; R.view = 'home'; render() },
+  export: () => {
+    const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }), a = document.createElement('a')
+    a.href = URL.createObjectURL(blob); a.download = `wayline-sauvegarde-${todayIso()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+  },
+  reset: () => { if (!confirmInline('reset')) return; S = DEFAULT(); save(); editHh = null; R.view = 'onboard'; R.ob = 0; render() },
+  mic: () => startDictation(),
+}
+const pendingConfirm = {}
+function confirmInline(k) {
+  if (pendingConfirm[k] && Date.now() - pendingConfirm[k] < 4000) { delete pendingConfirm[k]; return true }
+  pendingConfirm[k] = Date.now(); toast('Touchez encore une fois pour confirmer.'); return false
+}
+function saveHhFromOnboard() {
+  const name = document.getElementById('hh-name')
+  if (name) editHh.name = name.value.trim() || suggestName(editHh)
+  const i = S.households.findIndex((h) => h.id === editHh.id)
+  if (i >= 0) S.households[i] = clone(editHh); else S.households.push(clone(editHh))
+  S.activeHh = S.activeHh || editHh.id
+  save()
+}
+
+/* ---------- Dictée (si le navigateur la propose) ---------- */
+function startDictation() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+  if (!SR) { toast('La dictée n\'est pas disponible dans ce navigateur. Utilisez le micro du clavier.'); return }
+  const r = new SR(); r.lang = 'fr-FR'; r.interimResults = true
+  const btn = document.querySelector('.mic'); btn && btn.classList.add('rec')
+  r.onresult = (e) => { R.draft = Array.from(e.results).map((x) => x[0].transcript).join(' '); const ta = document.getElementById('describe'); if (ta) ta.value = R.draft; updatePreview() }
+  r.onend = () => { render() }
+  r.onerror = () => toast('Dictée interrompue.')
+  r.start()
+}
+function updatePreview() {
+  const p = document.getElementById('preview'); if (p) p.innerHTML = previewChips(R.draft)
+  const b = document.querySelector('[data-act="create"]'); if (b) b.disabled = !R.draft.trim()
+}
+
+/* ---------- Événements ---------- */
+let drag = null, justDragged = 0
+root.addEventListener('click', (e) => {
+  if (Date.now() - justDragged < 350) { e.preventDefault(); return }
+  const el = e.target.closest('[data-act]')
+  if (!el || el.disabled) return
+  const fn = ACTIONS[el.dataset.act]
+  if (fn) { if (el.tagName === 'A') return; e.preventDefault(); const fr = document.querySelector('.frise-scroll'); if (fr) R.friseScroll = fr.scrollLeft; fn(el) }
+})
+root.addEventListener('input', (e) => {
+  const k = e.target.dataset.input
+  if (k === 'draft') { R.draft = e.target.value; updatePreview() }
+  if (k === 'hh-name' && editHh) editHh.name = e.target.value
+})
+root.addEventListener('keydown', (e) => { if (e.target.id === 'describe' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (R.draft.trim()) createTrip(R.draft) } })
+root.addEventListener('change', async (e) => {
+  const k = e.target.dataset.change, t = trip()
+  if (k === 'home-city') { S.homeCity = e.target.value; save() }
+  if (k === 'trip-start' && e.target.value) { t.start = e.target.value; commitTrip(t, true) }
+  if (k === 'trip-origin') { t.origin = e.target.value; commitTrip(t) }
+  if (k === 'trip-round') { t.roundTrip = e.target.checked; commitTrip(t) }
+  if (k === 'trip-hh') { t.hhId = e.target.value; commitTrip(t, true) }
+  if (k === 'import') {
+    try { const data = JSON.parse(await e.target.files[0].text()); if (!data.trips || !data.households) throw 0; S = Object.assign(DEFAULT(), data); save(); R.view = 'home'; render(); toast('Sauvegarde ouverte.') } catch (err) { toast('Ce fichier n\'est pas une sauvegarde Wayline.') }
+  }
+})
+// Étirer une étape de la frise au doigt (ou à la souris)
+root.addEventListener('pointerdown', (e) => {
+  const g = e.target.closest('[data-grip]')
+  if (!g) return
+  e.preventDefault(); e.stopPropagation()
+  const t = trip(), i = Number(g.dataset.grip)
+  drag = { i, x: e.clientX, n: t.stops[i].nights, moved: false }
+  document.body.classList.add('dragging')
+})
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return
+  const t = trip(), n = Math.max(1, Math.min(30, drag.n + Math.round((e.clientX - drag.x) / DAY_W)))
+  if (n !== t.stops[drag.i].nights) {
+    drag.moved = true
+    t.stops[drag.i].nights = n
+    sync(t, hhOf(t))
+    const wrap = document.querySelector('.frise-wrap')
+    if (wrap) { const sc = wrap.querySelector('.frise-scroll').scrollLeft; wrap.innerHTML = friseHtml(t, hhOf(t), issuesOf(t)); wrap.querySelector('.frise-scroll').scrollLeft = sc }
+    if (navigator.vibrate) try { navigator.vibrate(8) } catch (err) {}
+  }
+})
+const endDrag = () => {
+  if (!drag) return
+  document.body.classList.remove('dragging')
+  if (drag.moved) { justDragged = Date.now(); S.tips.stretch = true; const fr = document.querySelector('.frise-scroll'); if (fr) R.friseScroll = fr.scrollLeft; save(); render() }
+  drag = null
+}
+window.addEventListener('pointerup', endDrag)
+window.addEventListener('pointercancel', endDrag)
+
+/* ---------- Démarrage ---------- */
+if (S.onboarded && !S.households.length) R.view = 'home'
+render()
+document.documentElement.classList.add('ready')
+if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}))

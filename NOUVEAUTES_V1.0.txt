@@ -1,0 +1,46 @@
+WAYLINE V1.0 – PREMIÈRE VERSION (PROTOTYPE)
+Base : document de concept produit du 29 novembre 2026.
+Prix, horaires et logements simulés (voir LISEZMOI.txt).
+
+1. QUI VOYAGE ? DÈS LA PREMIÈRE OUVERTURE
+   Adultes, enfants et bébés à ajouter d'un geste ; roulette pour l'âge exact de
+   chaque enfant (tarifs train et avion, lit bébé, durées de trajet). Plusieurs
+   foyers enregistrables (« Ma famille », « Entre amis »). Toujours modifiable :
+   les pastilles du foyer en haut de chaque voyage, un appui suffit, et les prix
+   se recalculent. « Plus tard » possible : l'app redemande à la première recherche.
+2. TROIS RÉGLAGES SEULEMENT
+   Rythme, priorité (prix / temps / confort), transports acceptés.
+3. DÉCRIRE SON VOYAGE EN UNE PHRASE
+   « Lisbonne, Porto puis Madrid, 10 jours en avril, départ Lyon » : villes, durée,
+   date et ville de départ sont reconnues et affichées pendant la saisie. Dictée
+   vocale quand le navigateur la propose. 52 villes (Europe, Japon, Amérique du
+   Nord, Thaïlande, Maroc).
+4. TROIS SCÉNARIOS, UN ÉCRAN
+   Le moins cher, le plus rapide, le plus reposant : prix total pour tout le foyer,
+   prix par personne, temps de transport porte-à-porte, changements, part
+   annulable, points à vérifier, et « Pourquoi ce choix ? ». Le scénario
+   recommandé suit votre priorité et n'a pas de conflit.
+5. LA FRISE DU VOYAGE
+   Jour par jour : étapes, trajets entre les étapes, logements dessous. Étirez une
+   étape avec sa poignée ⟷ pour ajouter ou retirer une nuit (boutons + / − aussi
+   dans la fiche de l'étape). Vert, orange, rouge selon la cohérence.
+6. MOTEUR DE COHÉRENCE
+   Nuit sans logement, nuit payée inutilement, trajet au mauvais jour, arrivée
+   après la fermeture de l'accueil, arrivée tardive ou trajet trop long avec un
+   jeune enfant, correspondance trop courte, arrivée à l'aéroport après 23 h,
+   départ très tôt avec des enfants, réservation faite pour un autre foyer,
+   décalage horaire et formalités. Chaque alerte dit pourquoi et propose une
+   correction en un geste (ou « Garder ainsi »).
+7. DATES SOUPLES ± 2 JOURS
+   Le prix total du voyage pour chaque date de départ voisine, en un appui.
+8. SÉCURISER
+   Tous les éléments dans l'ordre conseillé (le plus volatil et l'annulable
+   d'abord), lien vers une vraie recherche chez le partenaire, bouton
+   « J'ai réservé » qui verrouille l'élément sur la frise. Mention « ce n'est pas
+   un forfait ». Cloche de veille de prix (note l'intérêt seulement).
+9. AUJOURD'HUI
+   Pour chaque jour : trajets, gares, heures, logement du soir, heures d'arrivée et
+   de départ. Fonctionne sans réseau.
+10. APPLICATION INSTALLABLE
+   iPhone, iPad, Mac, PC (écran d'accueil), hors ligne, mode sombre automatique,
+   sauvegarde et restauration des données.
