@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '1.7'
+const VERSION = '1.8'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -321,9 +321,12 @@ function issueHtml(x) {
 /* ---------- Scénarios ---------- */
 function tabScenarios(t, hh) {
   const list = scenarios(t, hh, S.prefs), c = hhCounts(hh)
+  // Le scénario en cours est le voyage lui-même : il garde ses vraies offres (sinon il serait recalculé en estimations).
+  list.forEach((s) => { if (s.key === t.strategy) { const iss = issuesOf(t); Object.assign(s, { trip: t, tot: totals(t), issues: iss, bad: iss.filter((x) => x.level === 'bad').length, warn: iss.filter((x) => x.level === 'warn').length }) } })
+  if (list.some((s) => s.recommended && s.bad)) { list.forEach((s) => (s.recommended = false)); const r = list.find((s) => !s.bad); if (r) r.recommended = true }
   const pr = { prix: 'le prix', temps: 'le temps', confort: 'le confort' }[S.prefs.priority]
   const avg = Math.min(...list.map((s) => s.tot.price)), allReal = list.every((s) => knownPrice(s.trip).done)
-  const money = (s) => (allReal ? euro(knownPrice(s.trip).sum) : level(s.tot.price, avg))
+  const money = (s) => (knownPrice(s.trip).done ? euro(knownPrice(s.trip).sum) : level(s.tot.price, avg))
   const none = !list.some((s) => s.recommended)
   const cmp = `<table class="cmp"><thead><tr><th></th>${list.map((s) => `<th scope="col"><a href="#sc-${s.key}">${s.title}</a>${s.recommended ? `<i class="cmp-rec">${ICON.spark}</i>` : ''}</th>`).join('')}</tr></thead><tbody>
     <tr><th scope="row">Prix</th>${list.map((s) => `<td>${money(s)}</td>`).join('')}</tr>
@@ -338,7 +341,7 @@ function tabScenarios(t, hh) {
     const segs = s.trip.legs.map((l) => (l.opt ? `<span class="seg-m">${modeIcon(l.opt.mode)}<small>${fmtDur(l.opt.door)}</small></span>` : '')).join('<i class="sep"></i>')
     return `<article class="card ${s.recommended ? 'rec' : ''} ${cur ? 'cur' : ''}" id="sc-${s.key}">
       <div class="c-top"><h3>${s.title}</h3>${s.recommended ? `<span class="badge">${ICON.spark} Recommandé pour vous</span>` : ''}${cur ? '<span class="badge plain">Votre choix actuel</span>' : ''}</div>
-      <div class="c-price"><b>${money(s)}</b><small>${allReal ? euro(knownPrice(s.trip).sum / Math.max(1, c.total)) + ' par personne' : 'prix comparé aux autres scénarios'}</small></div>
+      <div class="c-price"><b>${money(s)}</b><small>${knownPrice(s.trip).done ? euro(knownPrice(s.trip).sum / Math.max(1, c.total)) + ' par personne' : 'prix comparé aux autres scénarios'}</small></div>
       <div class="c-kpi"><span><b>${fmtDur(s.tot.travel)}</b> transport</span><span><b>${s.tot.changes}</b> changement${s.tot.changes > 1 ? 's' : ''}</span></div>
       <div class="c-legs">${segs}</div>
       <div class="c-check ${s.bad ? 'bad' : s.warn ? 'warn' : 'ok'}">${s.bad ? ICON.alert + ` ${s.bad} conflit${s.bad > 1 ? 's' : ''} à corriger` : s.warn ? ICON.alert + ` ${s.warn} point${s.warn > 1 ? 's' : ''} d'attention` : ICON.check + ' Tout s\'enchaîne'}</div>

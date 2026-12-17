@@ -1,7 +1,7 @@
 // Wayline : fonctionnement hors ligne.
 // Réseau d'abord (les mises à jour arrivent tout de suite), copie locale si pas de réseau.
-const CACHE = 'wayline-1.7.0-202612172200'
-const PRECACHE = ["./","./index.html","./styles.css?v=1.7.0","./js/data.js?v=1.7.0","./js/world.js?v=1.7.0","./js/engine.js?v=1.7.0","./js/sources.js?v=1.7.0","./js/app.js?v=1.7.0","./js/live.js?v=1.7.0","./js/cloud.js?v=1.7.0","./js/secours.js?v=1.7.0","./assets/fonts/atkinson-400-latin.woff2","./assets/fonts/atkinson-400-latin-ext.woff2","./assets/fonts/atkinson-700-latin.woff2","./assets/fonts/atkinson-700-latin-ext.woff2","./assets/fonts/bricolage-latin.woff2","./assets/fonts/bricolage-latin-ext.woff2","./manifest.webmanifest","./favicon.svg","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./apple-touch-icon.png"]
+const CACHE = 'wayline-1.8.0-202612172300'
+const PRECACHE = ["./","./index.html","./styles.css?v=1.8.0","./js/data.js?v=1.8.0","./js/world.js?v=1.8.0","./js/engine.js?v=1.8.0","./js/sources.js?v=1.8.0","./js/app.js?v=1.8.0","./js/live.js?v=1.8.0","./js/cloud.js?v=1.8.0","./js/secours.js?v=1.8.0","./assets/fonts/atkinson-400-latin.woff2","./assets/fonts/atkinson-400-latin-ext.woff2","./assets/fonts/atkinson-700-latin.woff2","./assets/fonts/atkinson-700-latin-ext.woff2","./assets/fonts/bricolage-latin.woff2","./assets/fonts/bricolage-latin-ext.woff2","./manifest.webmanifest","./favicon.svg","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./apple-touch-icon.png"]
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)))

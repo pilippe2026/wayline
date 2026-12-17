@@ -1,0 +1,16 @@
+WAYLINE V1.8 – LES VRAIS PRIX RESTENT DANS « CHOIX »
+Base : WAYLINE V1.7.
+
+1. CORRECTION
+   Dans l'onglet Choix, le scénario en cours était recalculé en estimations, même
+   après la recherche des vraies offres : ses vrais prix n'apparaissaient pas.
+   Il affiche maintenant le voyage réel, avec ses vrais prix et sa vraie
+   cohérence. Un scénario qui garde un conflit n'est toujours jamais recommandé.
+
+2. RAPPEL
+   Les vrais prix arrivent avec les recherches réelles : Réglages > « Recherches
+   réelles », clé Gemini gratuite. Sans elle, Wayline compare en niveaux de prix
+   (€ à €€€€) et n'affiche aucun montant inventé.
+
+3. TESTS
+   tests/test_v17.js vérifie aussi que les vrais prix s'affichent dans Choix.
