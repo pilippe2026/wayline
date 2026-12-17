@@ -154,7 +154,7 @@ function makeStay(city, tier, from, nights, hh) {
   const fam = tier === 'std' && c.kids.length ? 1.3 : 1
   const night = Math.round(C.p * T.f * fam * u * seasonFactor(from) * (0.92 + rnd(city + tier + from) * 0.2))
   const n = Math.max(0, nights)
-  return { tier, city, q, name: `${T.label} ${q}`, units: u, from, nights: n, priceNight: night, total: night * n,
+  return { tier, city, q, name: `${T.label} · ${q}`, units: u, from, nights: n, priceNight: night, total: night * n,
     checkin: T.checkin, until: T.until, checkout: '11:00', cancellable: T.cancellable, booked: false }
 }
 const stayDates = (s) => Array.from({ length: s.nights }, (_, i) => addDays(s.from, i))
@@ -254,6 +254,7 @@ function checkTrip(trip, hh, prefs, ignored) {
   })
 
   trip.legs.forEach((l, i) => {
+    if (l.from === l.to) return // même ville : pas de trajet à prévoir
     if (!l.opt) {
       add({ key: `noleg-${i}`, level: 'bad', where: { t: 'leg', i }, title: `Aucun trajet trouvé ${CITIES[l.from].n} → ${CITIES[l.to].n}`, why: 'Aucun mode de transport estimé ne relie ces deux villes.', fixes: [] })
       return
@@ -377,8 +378,9 @@ function scenarios(trip, hh, prefs) {
     const t = buildScenario(trip, hh, prefs, k), iss = checkTrip(t, hh, prefs, [])
     return { key: k, title: STRATS[k].title, trip: t, tot: totals(t), bad: iss.filter((x) => x.level === 'bad').length, warn: iss.filter((x) => x.level === 'warn').length, issues: iss }
   })
-  const rec = list.find((s) => !s.bad) || list[0]
-  rec.recommended = true
+  // Jamais de recommandation pour un scénario qui garde un conflit.
+  const rec = list.find((s) => !s.bad)
+  if (rec) rec.recommended = true
   list.forEach((s) => (s.why = whyText(s, hh, prefs, list)))
   return list
 }
@@ -418,70 +420,144 @@ const normCity = (s) => norm(s).replace(/[^a-z0-9]+/g, ' ').trim()
 let ALIASES = buildAliases()
 function resolveCity(name) { const n = normCity(name); const f = ALIASES.find((x) => x.a === n); return f ? f.k : null }
 function findCities(text) {
-  const t = ' ' + norm(text).replace(/[^a-z0-9]+/g, ' ') + ' ', found = []
+  // « | » marque la ponctuation (virgule, point…) : utile pour savoir à quelle ville se rattache « 3 nuits ».
+  const t = ' ' + norm(text).replace(/[,;:!?\n()]|\.(?!\d)/g, ' | ').replace(/[^a-z0-9|]+/g, ' ').replace(/ +/g, ' ').trim() + ' ', found = []
   const taken = new Array(t.length).fill(false)
   for (const { k, a } of ALIASES) {
     let idx = t.indexOf(' ' + a + ' ')
     while (idx >= 0) {
-      if (!taken[idx + 1]) { found.push({ k, pos: idx }); for (let j = idx + 1; j <= idx + a.length; j++) taken[j] = true }
+      if (!taken[idx + 1]) { found.push({ k, pos: idx, end: idx + 1 + a.length }); for (let j = idx + 1; j <= idx + a.length; j++) taken[j] = true }
       idx = t.indexOf(' ' + a + ' ', idx + 1)
     }
   }
   return { t, found: found.sort((a, b) => a.pos - b.pos) }
 }
+/* Fêtes et vacances : date de départ proposée (et durée habituelle si rien n'est précisé). */
+function easterIso(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3)
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1
+  return toIso(new Date(Date.UTC(y, mo - 1, da)))
+}
+const satBefore = (iso) => addDays(iso, -((toDate(iso).getUTCDay() + 1) % 7)) // samedi précédent (ou le jour même)
+const HOLIDAYS = [
+  { re: / (nouvel an|reveillon|saint sylvestre|jour de l an) /, label: 'Nouvel An', at: (y) => ({ start: `${y}-12-29`, nights: 4 }) },
+  { re: / (noel|fetes de fin d annee|fetes de fin d an|vacances de fin d annee) /, label: 'Noël', at: (y) => ({ start: `${y}-12-21`, nights: 7 }) },
+  { re: / (vacances de paques|vacances de printemps|vacances d avril|paques) /, label: 'Pâques', at: (y) => ({ start: satBefore(addDays(easterIso(y), -1)), nights: 7 }) },
+  { re: / (pont de l ascension|ascension) /, label: 'l\'Ascension', at: (y) => ({ start: addDays(easterIso(y), 39), nights: 3 }) },
+  { re: / (pentecote) /, label: 'la Pentecôte', at: (y) => ({ start: addDays(easterIso(y), 48), nights: 2 }) },
+  { re: / (toussaint) /, label: 'la Toussaint', at: (y) => ({ start: satBefore(`${y}-10-24`), nights: 7 }) },
+  { re: / (vacances d hiver|vacances de fevrier|vacances de ski) /, label: 'les vacances d\'hiver', at: (y) => ({ start: satBefore(`${y}-02-14`), nights: 7 }) },
+  { re: / (grandes vacances|vacances d ete|cet ete|l ete prochain|en ete|pendant l ete) /, label: 'l\'été', at: (y) => ({ start: satBefore(`${y}-07-11`), nights: null }) },
+]
+const MONTH_RE = '(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)'
 function parseTrip(text, today) {
   today = today || todayIso()
   const { t, found } = findCities(text)
-  let origin = null
-  const om = t.match(/ (depart|depuis|partant|part|au depart|en partant|from) (de |d |du )?/)
-  if (om) {
-    const after = om.index + om[0].length - 1
-    const f = found.find((x) => x.pos >= after - 1 && x.pos <= after + 1)
-    if (f) origin = f.k
-  }
-  const stops = []
-  found.forEach((f) => { if (f.k !== origin || (origin && stops.length && f.pos < (om ? om.index : 0))) { if (stops[stops.length - 1] !== f.k && f.k !== origin) stops.push(f.k) } })
   const num = (w) => (/^\d+$/.test(w) ? Number(w) : NUMBER_WORDS[w])
-  let nights = null, perStop = null
-  let m = t.match(/ (\d+|[a-z]+) (jours|jour|j) /)
-  if (m && num(m[1])) nights = Math.max(1, num(m[1]) - 1)
-  m = t.match(/ (\d+|[a-z]+) nuits? /)
-  if (m && num(m[1])) nights = num(m[1])
-  m = t.match(/ (\d+|[a-z]+) semaines? /)
-  if (m && num(m[1])) nights = num(m[1]) * 7
-  else if (/ une semaine | 1 semaine /.test(t)) nights = 7
-  if (/ week end | weekend /.test(t) && nights === null) nights = 2
-  m = t.match(/ (\d+|[a-z]+) (nuits?|jours?) (chacune|par ville|par etape|a chaque|chaque)/)
-  if (m && num(m[1])) { perStop = num(m[1]); nights = null }
+  const NUM = '(\\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente)'
+  // Ville de départ : « départ / depuis / en partant de X », « retour (à) X », phrase qui commence par « De X », ou boucle X … X.
+  let origin = null
+  const om = t.match(/ (au depart de|au depart d|en partant de|en partant d|depart de|depart d|depart|depuis|partant de|partant d|on part de|je pars de|nous partons de|from) /)
+  if (om) { const after = om.index + om[0].length - 1; const f = found.find((x) => x.pos === after); if (f) origin = f.k }
+  if (!origin) { const rm = t.match(/ (retour|rentree|on rentre|rentrer|rentre) (a |au |sur |vers |en |a la maison a )?/); if (rm) { const after = rm.index + rm[0].length - 1; const f = found.find((x) => x.pos === after); if (f) origin = f.k } }
+  if (!origin && found.length > 1 && /^ (de|d) $/.test(t.slice(0, found[0].pos + 1)) ) origin = found[0].k
+  if (!origin && found.length > 2 && found[0].k === found[found.length - 1].k) origin = found[0].k
+  const occ = found.filter((f) => f.k !== origin)
+  // Étapes (sans doublons consécutifs) et nuits précisées pour chacune : « Lyon 3 nuits », « 3 nuits à Lyon », « New York 5 jours ».
+  const stops = [], explicit = [], used = []
+  occ.forEach((f, j) => {
+    const prevEnd = j ? occ[j - 1].end : (found.filter((x) => x.pos < f.pos).pop() || { end: 0 }).end
+    const nextPos = j < occ.length - 1 ? occ[j + 1].pos : (found.find((x) => x.pos > f.pos) || { pos: t.length - 1 }).pos
+    const after = t.slice(f.end, nextPos + 1), before = t.slice(prevEnd, f.pos + 1)
+    let n = null, span = null
+    let m = after.match(new RegExp(`^ (?:pendant |pour |durant |sur )?${NUM} (nuits?|jours?|j|semaines?) `))
+    if (m) span = [f.end, f.end + m[0].length - 1]
+    else {
+      m = before.match(new RegExp(` ${NUM} (nuits?|jours?|semaines?) (?:a |au |aux |en |sur |dans |chez |de visite a )?$`))
+      if (m) span = [prevEnd + m.index, f.pos]
+    }
+    if (m && num(m[1])) { const v = num(m[1]); n = /^nuit/.test(m[2]) ? v : /^semaine/.test(m[2]) ? v * 7 : Math.max(1, v - 1) }
+    if (stops[stops.length - 1] === f.k) { if (n) explicit[explicit.length - 1] = n; if (span) used.push(span); return }
+    stops.push(f.k); explicit.push(n); if (span) used.push(span)
+  })
+  // « Rome, Florence puis Venise 10 jours » : un seul nombre en jours/semaines, collé à la dernière ville = durée totale du voyage.
+  if (stops.length > 1 && explicit.filter((x) => x).length === 1 && explicit[explicit.length - 1] && /^ (?:pendant |pour |durant |sur )?\S+ (jours?|j|semaines?) /.test(t.slice(occ[occ.length - 1].end))) {
+    explicit[explicit.length - 1] = null; used.pop()
+  }
+  // Le reste du texte (sans les nombres déjà rattachés à une ville) donne la durée totale.
+  let rest = t
+  used.forEach(([a, b]) => { rest = rest.slice(0, a) + ' '.repeat(Math.max(0, b - a)) + rest.slice(b) })
+  rest = ' ' + rest.replace(/ +/g, ' ').trim() + ' '
+  let nights = null, perStop = null, m
+  m = rest.match(new RegExp(` ${NUM} (jours|jour|j) `)); if (m && num(m[1])) nights = Math.max(1, num(m[1]) - 1)
+  m = rest.match(new RegExp(` ${NUM} nuits? `)); if (m && num(m[1])) nights = num(m[1])
+  m = rest.match(new RegExp(` ${NUM} semaines? `)); if (m && num(m[1])) nights = num(m[1]) * 7
+  else if (/ une semaine | 1 semaine /.test(rest)) nights = 7
+  if (/ (long )?week ?end /.test(rest) && nights === null) nights = / long week ?end /.test(rest) ? 3 : 2
+  m = rest.match(new RegExp(` ${NUM} (nuits?|jours?) (chacune|chacun|par ville|par etape|a chaque|chaque|dans chaque|partout)`))
+  if (m && num(m[1])) { perStop = /^nuit/.test(m[2]) ? num(m[1]) : Math.max(1, num(m[1]) - 1); nights = null }
   // Date de départ
-  const ty = toDate(today), y0 = ty.getUTCFullYear()
-  let start = null
+  const y0 = toDate(today).getUTCFullYear()
   const ym = t.match(/ (20\d\d) /), yearGiven = ym ? Number(ym[1]) : null
   const monthIdx = (w) => MONTHS.indexOf(w)
-  m = t.match(/ (?:le |du )?(\d{1,2}|1er) (janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre) /)
-  let day = null, mon = null
-  if (m) { day = parseInt(m[1]); mon = monthIdx(m[2]) }
-  else {
-    m = t.match(/ (debut|mi|fin|en|courant|pour|a) (janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre) /) || t.match(/ (janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre) /)
-    if (m) { const w = m.length > 2 ? m[1] : 'en'; mon = monthIdx(m.length > 2 ? m[2] : m[1]); day = w === 'debut' ? 3 : w === 'mi' ? 14 : w === 'fin' ? 24 : 10 }
+  const future = (mon, day) => { let y = yearGiven || y0, d = toIso(new Date(Date.UTC(y, mon, day))); if (!yearGiven && d <= today) d = toIso(new Date(Date.UTC(y + 1, mon, day))); return d }
+  const dayNum = (w) => (w === '1er' ? 1 : parseInt(w))
+  let start = null, dateLabel = null, rangeNights = null, holidayNights = null
+  // Plage : « du 3 au 10 août », « du 28 juillet au 4 août », « entre le 3 et le 10 août », « 3-10 août »
+  m = t.match(new RegExp(` (?:du |entre le |entre |de )?(\\d{1,2}|1er)(?: ${MONTH_RE})?(?: 20\\d\\d)? (?:au|et le|jusqu au|a) (\\d{1,2}|1er) ${MONTH_RE} `))
+  if (m && (m[2] || /(du|entre|au|jusqu)/.test(m[0]))) {
+    const d1 = dayNum(m[1]), d2 = dayNum(m[3]), mon2 = monthIdx(m[4])
+    let mon1 = m[2] ? monthIdx(m[2]) : (d1 > d2 ? (mon2 + 11) % 12 : mon2)
+    if (d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 31) {
+      start = future(mon1, d1)
+      let end = toIso(new Date(Date.UTC(toDate(start).getUTCFullYear() + (mon2 < mon1 ? 1 : 0), mon2, d2)))
+      rangeNights = diffDays(start, end)
+      if (rangeNights < 1 || rangeNights > 120) rangeNights = null
+    }
   }
-  if (mon !== null) {
-    let y = yearGiven || y0
-    let d = toIso(new Date(Date.UTC(y, mon, day)))
-    if (!yearGiven && d <= today) d = toIso(new Date(Date.UTC(y + 1, mon, day)))
-    start = d
-  } else if (/ demain /.test(t)) start = addDays(today, 1)
-  else if ((m = t.match(/ dans (\d+|[a-z]+) (jours|semaines|mois) /)) && num(m[1])) start = addDays(today, num(m[1]) * (m[2] === 'jours' ? 1 : m[2] === 'semaines' ? 7 : 30))
+  if (!start) {
+    m = t.match(new RegExp(` (?:le |du |a partir du |des le )?(\\d{1,2}|1er) ${MONTH_RE} `))
+    if (m) start = future(monthIdx(m[2]), dayNum(m[1]))
+  }
+  if (!start) {
+    const h = HOLIDAYS.find((x) => x.re.test(t))
+    if (h) { let r = h.at(yearGiven || y0); if (!yearGiven && r.start <= today) r = h.at(y0 + 1); start = r.start; holidayNights = r.nights; dateLabel = h.label }
+  }
+  if (!start) {
+    m = t.match(new RegExp(` (debut|mi|fin|en|courant|pour|a|au mois de|mois de) ${MONTH_RE} `)) || t.match(new RegExp(` ${MONTH_RE} `))
+    if (m) { const w = m.length > 2 ? m[1] : 'en'; const day = w === 'debut' ? 3 : w === 'mi' ? 14 : w === 'fin' ? 24 : 10; start = future(monthIdx(m.length > 2 ? m[2] : m[1]), day) }
+  }
+  if (!start) {
+    const dow = toDate(today).getUTCDay()
+    if (/ apres demain /.test(t)) start = addDays(today, 2)
+    else if (/ demain /.test(t)) start = addDays(today, 1)
+    else if (/ (ce|le|un|en) (long )?week ?end( prochain)? /.test(t) || / (long )?week ?end /.test(t)) start = addDays(today, ((6 - dow + 7) % 7) || 7) // samedi qui vient
+    else if (/ (la )?semaine prochaine /.test(t)) start = addDays(today, ((8 - dow) % 7) || 7)
+    else if (/ (le )?mois prochain /.test(t)) { const d = toDate(today); start = toIso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) }
+    else if ((m = t.match(new RegExp(` dans ${NUM} (jours?|semaines?|mois) `))) && num(m[1])) start = addDays(today, num(m[1]) * (/^jour/.test(m[2]) ? 1 : /^semaine/.test(m[2]) ? 7 : 30))
+  }
   const dateGuessed = !start
   if (!start) start = addDays(today, 30)
+  if (rangeNights) { nights = rangeNights; perStop = null }
+  if (nights === null && perStop === null && holidayNights) nights = holidayNights
+  // Répartition : nuits précisées gardées, le reste du total réparti sur les autres étapes.
   const n = stops.length
   let split = []
   if (n) {
-    if (perStop) split = stops.map(() => perStop)
-    else if (nights) { const base = Math.floor(nights / n), r = nights - base * n; split = stops.map((_, i) => Math.max(1, base + (i < r ? 1 : 0))) }
-    else split = stops.map(() => 3)
+    if (perStop) split = stops.map((_, i) => explicit[i] || perStop)
+    else {
+      const free = explicit.map((x, i) => (x ? null : i)).filter((x) => x !== null)
+      const given = explicit.reduce((a, b) => a + (b || 0), 0)
+      split = explicit.slice()
+      if (free.length) {
+        if (nights && nights - given >= free.length) { const left = nights - given, base = Math.floor(left / free.length), r = left - base * free.length; free.forEach((i, k) => (split[i] = base + (k < r ? 1 : 0))) }
+        else if (nights && !given) { const base = Math.floor(nights / n), r = nights - base * n; free.forEach((i, k) => (split[i] = Math.max(1, base + (k < r ? 1 : 0)))) }
+        else free.forEach((i) => (split[i] = 3))
+      }
+    }
   }
-  return { origin, stops, nights: split, start, dateGuessed, roundTrip: !/ aller simple | sans retour /.test(t) }
+  return { origin, stops, nights: split, explicit: explicit.map((x) => !!x), start, dateGuessed, dateLabel, roundTrip: !/ aller simple | sans retour | one way /.test(t) }
 }
 
 function newTrip(parsed, defaultOrigin) {

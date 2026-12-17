@@ -1,4 +1,4 @@
-WAYLINE V1.6 – INSTALLATION SUR iPHONE, iPAD, MAC ET PC
+WAYLINE V1.7 – INSTALLATION SUR iPHONE, iPAD, MAC ET PC
 ================================================================
 Gratuit, sans App Store, sans validation Apple. Environ 10 minutes, une seule fois.
 
@@ -20,7 +20,7 @@ restent sur son propre appareil (rien n'est envoyé à l'hébergement).
        l'app est visible, jamais les données des utilisateurs)
      - Clique « Create repository ».
   3. Clique le lien « uploading an existing file ».
-  4. Décompresse le zip, ouvre le dossier « WAYLINE V1.6 », sélectionne TOUT
+  4. Décompresse le zip, ouvre le dossier « WAYLINE V1.7 », sélectionne TOUT
      son contenu (index.html, js, styles.css, sw.js, .nojekyll…) et glisse-le dans la page.
      Astuce Mac : pour voir .nojekyll, appuie sur Cmd + Maj + point dans le Finder.
      Clique « Commit changes ».
@@ -30,7 +30,7 @@ restent sur son propre appareil (rien n'est envoyé à l'hébergement).
 
   Option B – Netlify Drop (encore plus simple, sans dépôt)
   1. Va sur https://app.netlify.com/drop et crée un compte gratuit.
-  2. Glisse le dossier « WAYLINE V1.6 » entier dans la page.
+  2. Glisse le dossier « WAYLINE V1.7 » entier dans la page.
   3. L'adresse s'affiche, du type https://nom-au-hasard.netlify.app
      (tu peux la renommer dans « Site configuration »).
 

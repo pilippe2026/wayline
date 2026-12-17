@@ -1,0 +1,47 @@
+WAYLINE V1.7 – LA CRITIQUE CORRIGÉE
+Base : WAYLINE V1.6. Toutes les remarques de la critique « testeur d'apps » du 17 décembre 2026.
+
+1. WAYLINE COMPREND VRAIMENT VOTRE PHRASE
+   - Nuits par ville : « Lyon 3 nuits, Marseille 4 nuits », « 3 nuits à Lyon puis
+     4 nuits à Marseille », « New York 5 jours puis Montréal ».
+   - Plages de dates : « du 3 au 10 août », « du 28 juillet au 4 août ».
+   - Ville de départ : « retour Paris », « De Lyon à Nice… », ou un circuit qui
+     commence et finit dans la même ville. Elle n'est plus prise pour une étape.
+   - Fêtes et vacances : Noël, Nouvel An, Pâques, Ascension, Pentecôte, Toussaint,
+     vacances d'hiver, l'été, « ce week-end », « la semaine prochaine ».
+   - Sous la phrase, « Wayline a compris » : chaque ville avec son nombre de nuits
+     (– / +) et la date de départ se corrigent d'un geste avant de construire.
+   - Recherches réelles activées : l'IA relit la phrase (vraies dates des vacances
+     scolaires, par exemple). L'analyse intégrée reste le secours, hors ligne.
+
+2. JAMAIS DE RECOMMANDATION AVEC UN CONFLIT
+   Un scénario qui garde un conflit n'est plus « Recommandé pour vous ». Si aucun
+   ne s'enchaîne, Wayline le dit et ouvre la frise, où la correction est proposée.
+
+3. PLUS DE FAUX DEVIS
+   Tant qu'une offre n'a pas été cherchée, aucun montant n'est affiché : le total
+   indique « À chercher », les choix sont comparés en niveaux de prix (€ à €€€€,
+   par rapport au moins cher), les dates souples en tendance (moins cher, pareil,
+   plus cher). Les vrais euros apparaissent avec les vraies offres.
+   Les logements sont nommés par type et quartier (« Appartement · Le Marais »).
+
+4. PLUS CLAIR SUR TÉLÉPHONE ET SUR ORDINATEUR
+   - Onglets courts qui tiennent sur l'écran : Frise, Choix, Réserver, Jour J.
+   - Choix : un tableau compare les trois scénarios d'un coup d'œil (prix, temps,
+     changements, cohérence), puis les cartes les unes sous les autres.
+   - Réserver : un seul lien principal par élément (les autres sites sont repliés),
+     conseils non répétés. Écran nettement plus court.
+   - Le foyer s'écrit en clair (« 3 adultes · 1 enfant (6 ans) ») : plus de chiffre
+     dans une pastille, qu'on lisait comme un nombre de personnes.
+   - Voyage exemple : la consigne est une bulle d'aide sur la frise, elle ne
+     cache plus l'écran.
+   - Sur ordinateur, le voyage utilise toute la largeur (scénarios côte à côte).
+
+5. PARTAGER UN VOYAGE PAR UN SIMPLE LIEN
+   Bouton « Partager » en haut du voyage : un lien à envoyer par message ou
+   e-mail. En l'ouvrant, la personne reçoit une copie du voyage et des voyageurs,
+   sans compte, sans GitHub, sans serveur (le voyage est dans le lien).
+
+6. TESTS
+   tests/test_v17.js vérifie tout cela (phrases, prix, recommandation, partage,
+   lecture par l'IA simulée).

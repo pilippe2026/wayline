@@ -360,3 +360,53 @@ h2 .beta { vertical-align: 3px; margin-left: 6px; }
 details.est { margin-top: 14px; }
 details.est summary { font-weight: 700; color: var(--muted); cursor: pointer; margin-bottom: 8px; }
 .banner.info { background: var(--info-bg); color: var(--info); }
+
+/* ---------- V1.7 : critique corrigée ---------- */
+/* Foyer : pas de chiffre dans les ronds, composition écrite en clair */
+.p-kid.baby { width: 24px; height: 24px; align-self: center; }
+.pill-name { display: flex; flex-direction: column; line-height: 1.15; text-align: left; }
+.pill-name small { font-weight: 600; font-size: .72rem; color: var(--muted); }
+/* Puces de la phrase comprise, modifiables */
+.parse-h { flex-basis: 100%; margin: 0 0 2px; font-weight: 800; font-size: .82rem; color: var(--ink); }
+.parse-h small { font-weight: 600; color: var(--muted); }
+.pchip.stop { padding: 3px 4px 3px 12px; gap: 4px; }
+.pchip.stop b { min-width: 52px; text-align: center; font-size: .82rem; }
+.pc-b { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--card); color: var(--brand); display: inline-grid; place-items: center; padding: 0; }
+.pc-b:disabled { opacity: .35; }
+.pc-b .ic { width: 14px; height: 14px; }
+.pchip.date { padding: 3px 6px 3px 12px; }
+.pchip.date input { border: 0; background: var(--card); color: inherit; font: inherit; border-radius: 999px; padding: 4px 8px; min-height: 30px; }
+/* Niveaux de prix (pas de montant inventé) */
+.lvl { font-family: var(--display); font-weight: 800; letter-spacing: .04em; white-space: nowrap; }
+.lvl i { font-style: normal; opacity: .22; }
+.lvl-q { font-size: .78rem; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.fx .tr.down { color: var(--ok); } .fx .tr.up { color: var(--bad); } .fx .tr.eq { color: var(--muted); }
+.fx.cur .tr { color: inherit; }
+/* Onglets : tiennent sur un téléphone */
+.tabs { overflow-x: visible; }
+.tabs button { padding: 10px 4px; min-width: 0; font-size: .95rem; }
+/* Scénarios : comparatif puis cartes les unes sous les autres */
+.cmp { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); margin: 0 0 14px; overflow: hidden; font-size: .9rem; }
+.cmp th, .cmp td { padding: 9px 6px; text-align: center; border-bottom: 1px solid var(--line); }
+.cmp tr:last-child th, .cmp tr:last-child td { border-bottom: 0; }
+.cmp thead th { font-family: var(--display); font-size: .86rem; vertical-align: bottom; }
+.cmp thead a { color: var(--ink); text-decoration: none; }
+.cmp tbody th { text-align: left; color: var(--muted); font-weight: 600; font-size: .8rem; padding-left: 12px; }
+.cmp td.ok { color: var(--ok); } .cmp td.warn { color: var(--warn); } .cmp td.bad { color: var(--bad); font-weight: 800; }
+.cmp .ic { width: 16px; height: 16px; vertical-align: -3px; }
+.cmp-rec { display: block; color: var(--brand); }
+.cards { display: grid; grid-template-columns: 1fr; overflow: visible; margin: 0; padding: 0 0 14px; scroll-snap-type: none; }
+.card { flex: none; scroll-margin-top: 70px; }
+/* Réserver : liens secondaires repliés */
+.ci-a + .ci-a { margin-top: 6px; }
+details.more { display: inline-block; }
+details.more summary { cursor: pointer; font-size: .82rem; font-weight: 700; color: var(--brand); padding: 6px 4px; list-style: none; }
+details.more summary::-webkit-details-marker { display: none; }
+details.more[open] summary { margin-bottom: 6px; }
+/* Ordinateur : la frise et les scénarios profitent de la largeur */
+@media (min-width: 1000px) {
+  #app:has(.tripv) { max-width: 1180px; }
+  .cards { grid-template-columns: repeat(3, 1fr); align-items: start; }
+}
+@media (max-width: 380px) { .tabs button { font-size: .86rem; } }
+.t-title b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }

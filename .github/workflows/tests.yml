@@ -27,3 +27,5 @@ jobs:
         run: node tests/test_v15.js
       - name: Liens préremplis et fiabilité des sites
         run: node tests/test_v16.js
+      - name: Critique corrigée (phrase comprise, pas de faux prix, partage par lien)
+        run: node tests/test_v17.js

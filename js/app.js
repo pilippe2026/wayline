@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '1.6'
+const VERSION = '1.7'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -28,6 +28,7 @@ const ICON = {
   lock: I('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>'),
   route: I('<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/>'),
+  share: I('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>'),
   ticket: I('<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>'),
 }
 const modeIcon = (m) => ICON[m] || ICON.route
@@ -138,18 +139,28 @@ function logo() { return `<svg class="logo" viewBox="0 0 40 40" aria-hidden="tru
 
 /* ---------- Accueil ---------- */
 const EXAMPLES = ['Rome, Florence puis Venise, 10 jours fin juillet, départ Paris', 'Séoul, Gyeongju puis Busan, 12 jours en mai, départ Paris', 'Lisbonne, Porto puis Madrid, 10 jours en avril, départ Lyon', 'New York, Washington et Boston, 2 semaines en août', 'Hanoï, Hội An puis Hô Chi Minh-Ville, 3 semaines en février', 'Barcelone et Valence, 4 jours en mai, depuis Toulouse']
+// Phrase comprise + corrections faites d'un geste sur les puces (nuits par ville, date de départ).
+function draftParse(text) {
+  const p = parseTrip(text), sig = p.stops.join('>')
+  if (!R.adj || R.adj.sig !== sig) R.adj = { sig, nights: {}, start: null }
+  p.stops.forEach((_, i) => { if (R.adj.nights[i]) { p.nights[i] = R.adj.nights[i]; p.explicit[i] = true } })
+  if (R.adj.start) { p.start = R.adj.start; p.dateGuessed = false; p.dateLabel = null }
+  p.adjusted = !!(R.adj.start || Object.keys(R.adj.nights).length)
+  return p
+}
 function previewChips(text) {
   if (!text.trim()) return ''
-  const p = parseTrip(text), origin = p.origin || S.homeCity
+  const p = draftParse(text), origin = p.origin || S.homeCity
   const look = candidates(text).map((c) => ({ c, st: GEO.state[normCity(c)] })).filter((x) => x.st === 'pending' || x.st === 'miss' || x.st === 'offline')
   const lookHtml = look.map((x) => `<span class="pchip soft">${x.st === 'pending' ? `Recherche de « ${esc(x.c)} »…` : x.st === 'offline' ? `« ${esc(x.c)} » : recherche impossible hors ligne` : `« ${esc(x.c)} » introuvable`}</span>`).join('')
   if (!p.stops.length) return look.length ? `<div class="parse">${lookHtml}</div>` : `<div class="parse empty">${ICON.info} Citez au moins une ville, partout dans le monde (par exemple : « Séoul puis Busan, 10 jours en mai »).</div>`
   const tot = p.nights.reduce((a, b) => a + b, 0)
   return `<div class="parse">
-    <span class="pchip">${ICON.route} ${p.stops.map((k) => esc(CITIES[k].n)).join(' → ')}</span>
-    <span class="pchip">${tot} nuit${tot > 1 ? 's' : ''} (${p.nights.join(' + ')})</span>
-    <span class="pchip ${p.dateGuessed ? 'soft' : ''}">${p.dateGuessed ? 'Date à préciser : ' : 'Départ '}${fmtDay(p.start)}</span>
-    <span class="pchip ${p.origin ? '' : 'soft'}">depuis ${esc(CITIES[origin].n)}${p.roundTrip ? ', aller-retour' : ', aller simple'}</span>${lookHtml}
+    <p class="parse-h">Wayline a compris <small>· touchez pour corriger</small></p>
+    <span class="pchip ${p.origin ? '' : 'soft'}">${ICON.route} depuis ${esc(CITIES[origin].n)}${p.origin ? '' : ' (votre ville)'}${p.roundTrip ? ', aller-retour' : ', aller simple'}</span>
+    ${p.stops.map((k, i) => `<span class="pchip stop">${esc(CITIES[k].n)}<button class="pc-b" data-act="adj-n" data-i="${i}" data-d="-1" ${p.nights[i] <= 1 ? 'disabled' : ''} aria-label="Une nuit de moins à ${esc(CITIES[k].n)}">${ICON.minus}</button><b>${p.nights[i]} nuit${p.nights[i] > 1 ? 's' : ''}</b><button class="pc-b" data-act="adj-n" data-i="${i}" data-d="1" aria-label="Une nuit de plus à ${esc(CITIES[k].n)}">${ICON.plus}</button></span>`).join('')}
+    <label class="pchip date ${p.dateGuessed ? 'soft' : ''}">${p.dateGuessed ? 'Date à préciser' : p.dateLabel ? 'Départ (' + esc(p.dateLabel) + ')' : 'Départ'} <input type="date" value="${p.start}" data-change="adj-start" aria-label="Date de départ"></label>
+    <span class="pchip soft">${tot} nuit${tot > 1 ? 's' : ''} · retour ${fmtDay(addDays(p.start, tot))}</span>${lookHtml}
   </div>`
 }
 function viewHome() {
@@ -172,12 +183,13 @@ function viewHome() {
       <h2>Mes voyages</h2>
       ${trips.length ? trips.map(tripCard).join('') : `<div class="empty-card"><p>Aucun voyage pour l'instant. Décrivez-en un ci-dessus, ou ouvrez l'exemple pour voir la frise et le moteur de cohérence en action.</p><button class="btn" data-act="demo">Ouvrir le voyage exemple (Italie en famille)</button></div>`}
     </section>
-    <p class="foot-note">${ICON.info} ${typeof liveReady === 'function' && liveReady() ? 'Wayline cherche les vraies offres (horaires, prix, logements disponibles) : confirmez toujours sur le site du vendeur avant de payer.' : 'Activez les recherches réelles (Réglages) pour remplacer les estimations par de vraies offres.'} ${typeof cloudOn === 'function' && cloudOn() ? 'Vos voyages sont synchronisés avec votre dépôt GitHub privé.' : 'Vos voyages restent sur cet appareil (synchronisation possible dans Réglages).'}</p>
+    <p class="foot-note">${ICON.info} ${typeof liveReady === 'function' && liveReady() ? 'Wayline cherche les vraies offres (horaires, prix, logements disponibles) : confirmez toujours sur le site du vendeur avant de payer.' : 'Activez les recherches réelles (Réglages) pour obtenir les vrais horaires et prix.'} ${typeof cloudOn === 'function' && cloudOn() ? 'Vos voyages sont synchronisés avec votre dépôt GitHub privé.' : 'Vos voyages restent sur cet appareil (synchronisation possible dans Réglages).'}</p>
   </main>`
 }
 function hhPills(hh) {
   const c = hhCounts(hh)
-  return `<span class="pills">${Array.from({ length: c.adults }, () => `<i class="p-ad"></i>`).join('')}${hh.children.map((k) => `<i class="p-kid">${k.age < 2 ? 'b' : k.age}</i>`).join('')}</span><span class="pill-name">${esc(hh.name)}</span>`
+  const kids = hh.children.map((k) => (k.age < 2 ? 'bébé' : k.age + ' ans'))
+  return `<span class="pills" aria-hidden="true">${Array.from({ length: c.adults }, () => `<i class="p-ad"></i>`).join('')}${hh.children.map((k) => `<i class="p-kid ${k.age < 2 ? 'baby' : ''}"></i>`).join('')}</span><span class="pill-name">${esc(hh.name)}<small>${c.adults} adulte${c.adults > 1 ? 's' : ''}${kids.length ? ' · ' + (kids.length > 1 ? kids.length + ' enfants (' + kids.join(', ') + ')' : '1 enfant (' + kids[0] + ')') : ''}</small></span>`
 }
 function tripCard(t) {
   const hh = hhOf(t), iss = issuesOf(t), w = worst(iss), tot = totals(t), s = sched(t), days = s.end || 1
@@ -186,15 +198,36 @@ function tripCard(t) {
   return `<button class="trip-card" data-act="open-trip" data-id="${t.id}">
     <div class="tc-head"><b>${esc(tripTitle(t))}</b><span class="status ${w}">${w === 'ok' ? ICON.check + ' Tout s\'enchaîne' : ICON.alert + ' ' + nb + ' à vérifier'}</span></div>
     <div class="tc-bar">${bar}</div>
-    <div class="tc-meta">${fmtShort(t.start)} → ${fmtShort(tripEnd(t))} · ${days} nuits · ${esc(hh.name)} · <b>${euro(tot.price)}</b></div>
+    <div class="tc-meta">${fmtShort(t.start)} → ${fmtShort(tripEnd(t))} · ${days} nuits · ${esc(hh.name)}${knownPrice(t).done ? ` · <b>${euro(knownPrice(t).sum)}</b>` : ''}</div>
   </button>`
 }
+/* ---------- Prix : seuls les vrais prix s'affichent en euros (décision bêta : pas d'estimations) ---------- */
+const isReal = (x) => !!(x && x.real && !x.noPrice)
+function knownPrice(t) {
+  let sum = 0, n = 0, all = 0
+  t.legs.forEach((l) => { if (!l.opt || l.from === l.to || l.opt.mode === 'voiture' || (l.booked && !isReal(l.opt))) return; all++; if (isReal(l.opt)) { sum += l.opt.price; n++ } })
+  t.stops.forEach((st) => { if (!st.stay || (st.stay.booked && !isReal(st.stay))) return; all++; if (isReal(st.stay)) { sum += st.stay.total; n++ } })
+  return { sum, n, all, done: all > 0 && n === all }
+}
+const LVL_T = 'Niveau de prix comparé au choix le moins cher. Le vrai prix s\'affiche après la recherche des offres.'
+function level(p, ref) {
+  const r = p / Math.max(1, ref), k = r < 1.1 ? 1 : r < 1.35 ? 2 : r < 1.8 ? 3 : 4 // ref = le moins cher
+  return `<span class="lvl" title="${LVL_T}" aria-label="Prix ${['bas', 'moyen', 'élevé', 'très élevé'][k - 1]}">${'€'.repeat(k)}<i>${'€'.repeat(4 - k)}</i></span>`
+}
+const priceTxt = (x, p, ref) => (isReal(x) ? euro(p) : ref ? level(p, ref) : '<span class="lvl-q">prix à chercher</span>')
+function totalTxt(t, hh) {
+  const k = knownPrice(t), c = hhCounts(hh)
+  if (k.done) return { b: euro(k.sum), s: `tout compris · ${euro(k.sum / Math.max(1, c.total))}/pers.` }
+  if (k.n) return { b: euro(k.sum) + ' +', s: `${k.n}/${k.all} prix réels · ${k.all - k.n} à chercher` }
+  return { b: 'À chercher', s: `${k.all} prix réel${k.all > 1 ? 's' : ''} à trouver` }
+}
+const noAmount = (label) => String(label).replace(/ \((?:[+−±]\s?)?[\d\s  ]+ €\)/g, '')
 function cityColor(k) { const h = hash(k) % 360; return `hsl(${h} 55% var(--block-l))` }
 
 /* ---------- Voyage ---------- */
 function viewTrip() {
-  const t = trip(), hh = hhOf(t), tot = totals(t), iss = issuesOf(t), w = worst(iss), c = hhCounts(hh)
-  const tabs = [['frise', 'Frise'], ['scenarios', 'Scénarios'], ['panier', 'Sécuriser'], ['jour', 'Aujourd\'hui']]
+  const t = trip(), hh = hhOf(t), tot = totals(t), iss = issuesOf(t), w = worst(iss), tt = totalTxt(t, hh)
+  const tabs = [['frise', 'Frise'], ['scenarios', 'Choix'], ['panier', 'Réserver'], ['jour', 'Jour J']]
   let body = ''
   if (R.tab === 'scenarios') body = tabScenarios(t, hh)
   else if (R.tab === 'panier') body = tabCart(t, hh)
@@ -204,14 +237,14 @@ function viewTrip() {
     <header class="t-top">
       <button class="icon-btn" data-act="home" aria-label="Mes voyages">${ICON.back}</button>
       <div class="t-title"><b>${esc(tripTitle(t))}</b><small>${fmtDay(t.start)} → ${fmtDay(tripEnd(t))} · depuis ${esc(CITIES[t.origin].n)}</small></div>
-      <button class="icon-btn" data-act="sheet" data-s="trip-set" aria-label="Paramètres du voyage">${ICON.gear}</button>
+      <div class="top-a"><button class="icon-btn" data-act="share" aria-label="Partager ce voyage">${ICON.share}</button><button class="icon-btn" data-act="sheet" data-s="trip-set" aria-label="Paramètres du voyage">${ICON.gear}</button></div>
     </header>
     <div class="t-sum">
       <button class="hh-pill small" data-act="sheet" data-s="hh-trip" aria-label="Modifier les voyageurs">${hhPills(hh)}<span class="pill-edit">${ICON.plus}</span></button>
       <div class="kpis">
-        <div><b>${euro(tot.price)}</b><small>tout compris · ${euro(tot.price / Math.max(1, c.total))}/pers.</small></div>
+        <div><b>${tt.b}</b><small>${tt.s}</small></div>
         <div><b>${fmtDur(tot.travel)}</b><small>de transport</small></div>
-        <div><b>${Math.round(tot.cancShare * 100)} %</b><small>annulable</small></div>
+        <div><b>${sched(t).end} nuit${sched(t).end > 1 ? 's' : ''}</b><small>${t.stops.length} étape${t.stops.length > 1 ? 's' : ''}</small></div>
       </div>
     </div>
     <nav class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${R.tab === k}" class="${R.tab === k ? 'on' : ''}" data-act="tab" data-k="${k}">${l}${k === 'frise' && w !== 'ok' ? `<i class="dot ${w}"></i>` : ''}</button>`).join('')}</nav>
@@ -226,8 +259,9 @@ function tabFrise(t, hh, iss) {
   const banner = nbBad ? `<div class="banner bad">${ICON.alert}<div><b>${nbBad} conflit${nbBad > 1 ? 's' : ''}${nbWarn ? ` et ${nbWarn} point${nbWarn > 1 ? 's' : ''} d'attention` : ''}</b><small>Touchez un point rouge ou une alerte ci-dessous : la correction est proposée.</small></div></div>`
     : nbWarn ? `<div class="banner warn">${ICON.alert}<div><b>Tout s'enchaîne, ${nbWarn} point${nbWarn > 1 ? 's' : ''} d'attention</b><small>Rien de bloquant, mais à regarder.</small></div></div>`
       : `<div class="banner ok">${ICON.check}<div><b>Tout s'enchaîne</b><small>Nuits couvertes, horaires compatibles, accueil ouvert à chaque arrivée.</small></div></div>`
+  const demoTip = t.demo && !S.tips.demo ? `<div class="tip">${ICON.lock}<span>Le logement de Venise est déjà réservé. Étirez Florence d'une nuit avec la poignée <b>⟷</b> pour voir le moteur réagir.</span><button class="icon-btn sm" data-act="tip-ok" data-k="demo" aria-label="Compris">${ICON.x}</button></div>` : ''
   const tip = !S.tips.stretch ? `<div class="tip">${ICON.spark}<span>Étirez une étape avec la poignée <b>⟷</b> à droite de son bloc pour ajouter ou retirer une nuit. La frise recalcule tout.</span><button class="icon-btn sm" data-act="tip-ok" aria-label="Compris">${ICON.x}</button></div>` : ''
-  return `${banner}${tip}
+  return `${banner}${demoTip || tip}
     <div class="frise-wrap">${friseHtml(t, hh, iss)}</div>
     <div class="legend"><span><i class="lg ok"></i>tout s'enchaîne</span><span><i class="lg warn"></i>attention</span><span><i class="lg bad"></i>conflit</span><span>${ICON.lock} réservé</span></div>
     ${flexHtml(t, hh)}
@@ -244,6 +278,7 @@ function friseHtml(t, hh, iss) {
       <span class="grip" data-grip="${i}" aria-label="Étirer ${esc(CITIES[st.city].n)}" title="Étirer">⟷</span></div>`
   }).join('')
   const legs = t.legs.map((l, i) => {
+    if (l.from === l.to) return ''
     const lv = levelOf(iss, 'leg', i), x = (i < t.stops.length ? s.offs[i] : s.end) * W + (i === 0 ? 14 : 0)
     const o = l.opt
     return `<button class="leg lv-${lv}" style="left:${x}px" data-act="sheet" data-s="leg" data-i="${i}" aria-label="Trajet ${esc(CITIES[l.from].n)} vers ${esc(CITIES[l.to].n)}">
@@ -267,16 +302,18 @@ function flexHtml(t, hh) {
   const f = flexPrices(t, hh)
   if (!f) return `<div class="flex muted">${ICON.lock} Dates souples indisponibles : une partie du voyage est déjà réservée.</div>`
   const cur = f.find((x) => x.k === 0).price, best = f.reduce((a, b) => (b.price < a.price ? b : a))
-  return `<div class="flex"><div class="flex-h"><b>Dates souples ± 2 jours</b>${best.k !== 0 ? `<small class="save">jusqu'à ${euro(cur - best.price)} d'économie</small>` : '<small>vos dates sont déjà les moins chères</small>'}</div>
-    <div class="flex-row">${f.map((x) => `<button class="fx ${x.k === 0 ? 'cur' : ''} ${x === best && x.k !== 0 ? 'best' : ''}" data-act="flex" data-k="${x.k}" ${x.k === 0 ? 'disabled' : ''}>
-      <small>${x.k === 0 ? 'vos dates' : (x.k > 0 ? '+' : '−') + Math.abs(x.k) + ' j'}</small><b>${fmtShort(x.start)}</b><span>${x.k === 0 ? euro(x.price) : signedEuro(x.price - cur)}</span></button>`).join('')}</div></div>`
+  const trend = (x) => { const r = x.price / cur; return r < 0.96 ? ['down', 'moins cher'] : r > 1.04 ? ['up', 'plus cher'] : ['eq', 'pareil'] }
+  return `<div class="flex"><div class="flex-h"><b>Dates souples ± 2 jours</b>${best.k !== 0 && best.price < cur * 0.96 ? `<small class="save">partir le ${fmtShort(best.start)} est souvent moins cher</small>` : '<small>vos dates sont parmi les moins chères</small>'}</div>
+    <div class="flex-row">${f.map((x) => `<button class="fx ${x.k === 0 ? 'cur' : ''} ${x === best && x.k !== 0 && best.price < cur * 0.96 ? 'best' : ''}" data-act="flex" data-k="${x.k}" ${x.k === 0 ? 'disabled' : ''}>
+      <small>${x.k === 0 ? 'vos dates' : (x.k > 0 ? '+' : '−') + Math.abs(x.k) + ' j'}</small><b>${fmtShort(x.start)}</b><span class="tr ${x.k === 0 ? '' : trend(x)[0]}">${x.k === 0 ? 'référence' : trend(x)[1]}</span></button>`).join('')}</div>
+    <p class="hint">Tendance selon le jour et la saison. Les vrais prix se vérifient après la recherche des offres.</p></div>`
 }
 function issueHtml(x) {
   const open = R.openWhy[x.key]
   return `<div class="issue ${x.level}">
     <div class="is-h">${x.level === 'info' ? ICON.info : ICON.alert}<b>${esc(x.title)}</b></div>
-    <p class="why">${esc(x.why)}</p>
-    ${x.fixes.length ? `<div class="fixes">${x.fixes.map((f, k) => `<button class="btn fix ${k === 0 ? 'primary' : ''}" data-act="fix" data-key="${esc(x.key)}" data-k="${k}">${esc(f.label)}</button>`).join('')}</div>` : ''}
+    <p class="why">${esc(noAmount(x.why))}</p>
+    ${x.fixes.length ? `<div class="fixes">${x.fixes.map((f, k) => `<button class="btn fix ${k === 0 ? 'primary' : ''}" data-act="fix" data-key="${esc(x.key)}" data-k="${k}">${esc(noAmount(f.label))}</button>`).join('')}</div>` : ''}
     ${x.level !== 'info' ? `<button class="link sm" data-act="ignore" data-key="${esc(x.key)}">Garder ainsi</button>` : ''}
   </div>`
 }
@@ -285,14 +322,24 @@ function issueHtml(x) {
 function tabScenarios(t, hh) {
   const list = scenarios(t, hh, S.prefs), c = hhCounts(hh)
   const pr = { prix: 'le prix', temps: 'le temps', confort: 'le confort' }[S.prefs.priority]
-  return `<p class="lead sm">Trois itinéraires complets pour <b>${esc(hhLabel(hh))}</b>, classés selon votre priorité (${pr}). Prix total pour tout le foyer.</p>
+  const avg = Math.min(...list.map((s) => s.tot.price)), allReal = list.every((s) => knownPrice(s.trip).done)
+  const money = (s) => (allReal ? euro(knownPrice(s.trip).sum) : level(s.tot.price, avg))
+  const none = !list.some((s) => s.recommended)
+  const cmp = `<table class="cmp"><thead><tr><th></th>${list.map((s) => `<th scope="col"><a href="#sc-${s.key}">${s.title}</a>${s.recommended ? `<i class="cmp-rec">${ICON.spark}</i>` : ''}</th>`).join('')}</tr></thead><tbody>
+    <tr><th scope="row">Prix</th>${list.map((s) => `<td>${money(s)}</td>`).join('')}</tr>
+    <tr><th scope="row">Transport</th>${list.map((s) => `<td>${fmtDur(s.tot.travel)}</td>`).join('')}</tr>
+    <tr><th scope="row">Changements</th>${list.map((s) => `<td>${s.tot.changes}</td>`).join('')}</tr>
+    <tr><th scope="row">Cohérence</th>${list.map((s) => `<td class="${s.bad ? 'bad' : s.warn ? 'warn' : 'ok'}">${s.bad ? ICON.alert + ' ' + s.bad : s.warn ? ICON.alert + ' ' + s.warn : ICON.check}</td>`).join('')}</tr></tbody></table>`
+  return `<p class="lead sm">Trois itinéraires complets pour <b>${esc(hhLabel(hh))}</b>, classés selon votre priorité (${pr}).${allReal ? ' Prix total pour tout le foyer.' : ' Les € comparent les scénarios entre eux : les vrais prix arrivent avec la recherche des offres.'}</p>
+  ${none ? `<div class="banner bad">${ICON.alert}<div><b>Aucun scénario ne s'enchaîne encore</b><small>Wayline ne recommande pas un voyage qui garde un conflit. Corrigez-le sur la frise : la solution est proposée. <button class="link" data-act="tab" data-k="frise">Voir la frise</button></small></div></div>` : ''}
+  ${cmp}
   <div class="cards">${list.map((s) => {
     const cur = t.strategy === s.key
     const segs = s.trip.legs.map((l) => (l.opt ? `<span class="seg-m">${modeIcon(l.opt.mode)}<small>${fmtDur(l.opt.door)}</small></span>` : '')).join('<i class="sep"></i>')
-    return `<article class="card ${s.recommended ? 'rec' : ''} ${cur ? 'cur' : ''}">
+    return `<article class="card ${s.recommended ? 'rec' : ''} ${cur ? 'cur' : ''}" id="sc-${s.key}">
       <div class="c-top"><h3>${s.title}</h3>${s.recommended ? `<span class="badge">${ICON.spark} Recommandé pour vous</span>` : ''}${cur ? '<span class="badge plain">Votre choix actuel</span>' : ''}</div>
-      <div class="c-price"><b>${euro(s.tot.price)}</b><small>${euro(s.tot.price / Math.max(1, c.total))} par personne</small></div>
-      <div class="c-kpi"><span><b>${fmtDur(s.tot.travel)}</b> transport</span><span><b>${s.tot.changes}</b> changement${s.tot.changes > 1 ? 's' : ''}</span><span><b>${Math.round(s.tot.cancShare * 100)} %</b> annulable</span></div>
+      <div class="c-price"><b>${money(s)}</b><small>${allReal ? euro(knownPrice(s.trip).sum / Math.max(1, c.total)) + ' par personne' : 'prix comparé aux autres scénarios'}</small></div>
+      <div class="c-kpi"><span><b>${fmtDur(s.tot.travel)}</b> transport</span><span><b>${s.tot.changes}</b> changement${s.tot.changes > 1 ? 's' : ''}</span></div>
       <div class="c-legs">${segs}</div>
       <div class="c-check ${s.bad ? 'bad' : s.warn ? 'warn' : 'ok'}">${s.bad ? ICON.alert + ` ${s.bad} conflit${s.bad > 1 ? 's' : ''} à corriger` : s.warn ? ICON.alert + ` ${s.warn} point${s.warn > 1 ? 's' : ''} d'attention` : ICON.check + ' Tout s\'enchaîne'}</div>
       ${s.bad + s.warn ? `<ul class="c-iss">${s.issues.filter((x) => x.level !== 'info').slice(0, 3).map((x) => `<li class="${x.level}">${esc(x.title)}</li>`).join('')}</ul>` : ''}
@@ -306,13 +353,13 @@ function tabScenarios(t, hh) {
   <p class="foot-note">${ICON.info} Les éléments déjà réservés sont conservés dans chaque scénario.</p>`
 }
 
-const showOffers = (k, cur) => (R.openOffers[k] === undefined ? cur : R.openOffers[k])
+const showOffers = (k) => !!R.openOffers[k]
 function offersList(t, hh) {
   const rows = []
-  t.legs.forEach((l, i) => { if (l.opt) rows.push({ d: l.date, ic: modeIcon(l.opt.mode), t: `${CITIES[l.from].n} → ${CITIES[l.to].n}`, s: `${fmtShort(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)} · ${l.opt.label}`, price: l.opt.price, o: offers(t, hh, 'leg', i), b: l.booked }) })
-  t.stops.forEach((st, i) => { if (st.stay) rows.push({ d: st.stay.from, ic: ICON.bed, t: `${st.stay.name}, ${CITIES[st.city].n}`, s: `${fmtShort(st.stay.from)} → ${fmtShort(addDays(st.stay.from, st.stay.nights))} · ${st.stay.nights} nuit${st.stay.nights > 1 ? 's' : ''}`, price: st.stay.total, o: offers(t, hh, 'stay', i), b: st.stay.booked }) })
+  t.legs.forEach((l, i) => { if (l.opt && l.from !== l.to) rows.push({ x: l.opt, d: l.date, ic: modeIcon(l.opt.mode), t: `${CITIES[l.from].n} → ${CITIES[l.to].n}`, s: `${fmtShort(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)} · ${l.opt.label}`, price: l.opt.price, o: offers(t, hh, 'leg', i), b: l.booked }) })
+  t.stops.forEach((st, i) => { if (st.stay) rows.push({ x: st.stay, d: st.stay.from, ic: ICON.bed, t: `${st.stay.name}, ${CITIES[st.city].n}`, s: `${fmtShort(st.stay.from)} → ${fmtShort(addDays(st.stay.from, st.stay.nights))} · ${st.stay.nights} nuit${st.stay.nights > 1 ? 's' : ''}`, price: st.stay.total, o: offers(t, hh, 'stay', i), b: st.stay.booked }) })
   rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.ic === ICON.bed ? 1 : -1))
-  return `<ul class="offers">${rows.map((r) => `<li><div class="of-h">${r.ic}<div><b>${esc(r.t)}</b><small>${esc(r.s)}</small></div><span>${r.b ? ICON.lock : euro(r.price)}</span></div><div class="of-a">${offerBtns(r.o)}</div></li>`).join('')}</ul>
+  return `<ul class="offers">${rows.map((r) => `<li><div class="of-h">${r.ic}<div><b>${esc(r.t)}</b><small>${esc(r.s)}</small></div><span>${r.b ? ICON.lock : priceTxt(r.x, r.price)}</span></div><div class="of-a">${offerBtns(r.o)}</div></li>`).join('')}</ul>
     <p class="hint">Pour une offre réelle, le premier lien ouvre directement la page de l'offre. Sinon, les liens ouvrent la recherche, préremplie avec vos villes, dates et voyageurs.</p>`
 }
 
@@ -320,7 +367,7 @@ function offersList(t, hh) {
 function cartItems(t, hh) {
   const items = [], peak = (iso) => [6, 7].includes(toDate(iso).getUTCMonth())
   t.legs.forEach((l, i) => {
-    if (!l.opt) return
+    if (!l.opt || l.from === l.to) return
     const vol = l.opt.mode === 'avion' ? 3 : l.opt.mode === 'train' ? 2 : l.opt.mode === 'bus' ? 1 : 0
     items.push({ kind: 'leg', i, vol, price: l.opt.price, booked: l.booked, watch: l.watch, canc: l.opt.cancellable, date: l.date,
       title: `${MODES[l.opt.mode].label} ${CITIES[l.from].n} → ${CITIES[l.to].n}`, sub: `${fmtDay(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)}${l.opt.arrOff ? ' (+1 j)' : ''} · ${l.opt.label}`,
@@ -331,7 +378,7 @@ function cartItems(t, hh) {
     if (!st.stay) return
     const s = st.stay, fam = hhCounts(hh).persons > 2
     items.push({ kind: 'stay', i, vol: (fam ? 2 : 1) + (peak(s.from) ? 1.5 : 0), price: s.total, booked: s.booked, watch: s.watch, canc: s.cancellable, date: s.from,
-      title: `${s.name}, ${CITIES[st.city].n}`, sub: `${fmtShort(s.from)} → ${fmtShort(addDays(s.from, s.nights))} · ${s.nights} nuit${s.nights > 1 ? 's' : ''} · ${s.units > 1 ? s.units + ' unités · ' : ''}${euro(s.priceNight)}/nuit`,
+      title: `${s.name}, ${CITIES[st.city].n}`, sub: `${fmtShort(s.from)} → ${fmtShort(addDays(s.from, s.nights))} · ${s.nights} nuit${s.nights > 1 ? 's' : ''} · ${s.units > 1 ? s.units + ' unités · ' : ''}${isReal(s) ? euro(s.priceNight) + '/nuit' : esc(TIERS[s.tier].long)}`,
       hint: fam && peak(s.from) ? 'Logements familiaux rares en été : à sécuriser en premier.' : fam ? 'Peu de logements pour ce nombre de voyageurs.' : '',
       offers: offers(t, hh, 'stay', i) })
   })
@@ -347,26 +394,29 @@ function offers0(t, hh, kind, i) { // liens préremplis : voir js/sources.js
   return kind === 'stay' ? stayLinks(t, hh, i) : legLinks(t, hh, i)
 }
 const offerBtns = (list, cls = 'sm') => list.map((o, k) => `<a class="btn ${cls} ${k ? 'ghost' : 'offer'}" href="${esc(o.url)}" target="_blank" rel="noopener"${o.why ? ` title="${esc(o.why)}"` : ''}>${ICON.link} ${esc(o.p)}</a>`).join('')
+const offerBtnsShort = (list) => offerBtns(list.slice(0, 1)) + (list.length > 1 ? `<details class="more"><summary>${list.length - 1} autre${list.length > 2 ? 's' : ''} site${list.length > 2 ? 's' : ''}</summary><div class="ci-a">${offerBtns(list.slice(1))}</div></details>` : '')
 function tabCart(t, hh) {
-  const items = cartItems(t, hh), done = items.filter((x) => x.booked).length, tot = items.reduce((a, b) => a + b.price, 0)
+  const items = cartItems(t, hh), done = items.filter((x) => x.booked).length, tt = totalTxt(t, hh), seen = new Set()
+  items.forEach((x) => { if (x.hint && seen.has(x.hint)) x.hint = ''; else if (x.hint) seen.add(x.hint) })
+  const itemOf = (x) => (x.kind === 'stay' ? t.stops[x.i].stay : t.legs[x.i].opt)
   const iss = issuesOf(t), bad = iss.filter((x) => x.level === 'bad').length
   return `<div class="cart-head">
       <div class="prog"><div style="width:${items.length ? (done / items.length) * 100 : 0}%"></div></div>
-      <p><b>${done}/${items.length}</b> éléments sécurisés · total ${euro(tot)}</p>
+      <p><b>${done}/${items.length}</b> éléments réservés · ${tt.b === 'À chercher' ? 'prix à chercher' : 'prix connus : ' + tt.b}</p>
     </div>
     ${bad ? `<div class="banner bad">${ICON.alert}<div><b>Corrigez d'abord ${bad} conflit${bad > 1 ? 's' : ''}</b><small>Réserver maintenant figerait une erreur. <button class="link" data-act="tab" data-k="frise">Voir la frise</button></small></div></div>` : ''}
     <p class="lead sm">Ordre conseillé : ce qui risque de partir ou de monter d'abord, les options annulables en tête.</p>
     <ol class="cart">${items.map((x, n) => `<li class="ci ${x.booked ? 'done' : ''}">
       <div class="ci-n">${x.booked ? ICON.check : n + 1}</div>
       <div class="ci-b">
-        <div class="ci-t"><b>${esc(x.title)}</b><span>${euro(x.price)}</span></div>
+        <div class="ci-t"><b>${esc(x.title)}</b><span>${x.booked && !isReal(itemOf(x)) ? ICON.lock : priceTxt(itemOf(x), x.price)}</span></div>
         <small>${esc(x.sub)}</small>
-        <div class="tags">${typeof realTag === 'function' && !x.booked ? realTag(x.kind === 'stay' ? t.stops[x.i].stay : t.legs[x.i].opt) : ''}${x.canc ? '<span class="tag ok">Annulable</span>' : '<span class="tag">Non annulable</span>'}${x.hint ? `<span class="tag soft">${esc(x.hint)}</span>` : ''}</div>
+        <div class="tags">${typeof realTag === 'function' && !x.booked ? realTag(x.kind === 'stay' ? t.stops[x.i].stay : t.legs[x.i].opt) : ''}${isReal(itemOf(x)) ? (x.canc ? '<span class="tag ok">Annulable</span>' : '<span class="tag">Non annulable</span>') : ''}${x.hint ? `<span class="tag soft">${esc(x.hint)}</span>` : ''}</div>
         <div class="ci-a">
-          ${offerBtns(x.offers)}
           <button class="btn sm ${x.booked ? '' : 'primary'}" data-act="book" data-kind="${x.kind}" data-i="${x.i}">${x.booked ? 'Annuler le marquage' : 'J\'ai réservé'}</button>
           <button class="icon-btn sm ${x.watch ? 'on' : ''}" data-act="watch" data-kind="${x.kind}" data-i="${x.i}" aria-pressed="${!!x.watch}" title="Surveiller le prix">${ICON.bell}</button>
         </div>
+        <div class="ci-a">${offerBtnsShort(x.offers)}</div>
       </div></li>`).join('')}</ol>
     <div class="legal">${ICON.info}<p>Version 1 en <b>redirection</b> : chaque prestation est vendue séparément par le partenaire, ce n'est pas un forfait touristique. Marquez « J'ai réservé » une fois la réservation faite : l'élément est verrouillé sur la frise et le moteur vérifie que le reste suit. La réservation intégrée en un geste et la veille de prix arrivent dans une prochaine version (la cloche note seulement votre intérêt).</p></div>`
 }
@@ -444,15 +494,15 @@ function viewSheet() {
     body = `<div class="stepper"><span>Nuits à ${esc(C.n)}</span><button class="icon-btn" data-act="nights" data-i="${sh.i}" data-d="-1" ${st.nights <= 1 ? 'disabled' : ''} aria-label="Une nuit de moins">${ICON.minus}</button><b>${st.nights}</b><button class="icon-btn" data-act="nights" data-i="${sh.i}" data-d="1" aria-label="Une nuit de plus">${ICON.plus}</button></div>
       <p class="hint">Du ${fmtDay(e.from)} au ${fmtDay(addDays(e.from, e.nights))}.</p>
       <h3>Logement</h3>
-      ${['confort', 'std', 'eco'].map((tier) => { const s = makeStay(st.city, tier, e.from, e.nights, hh), on = st.stay && st.stay.tier === tier; return `<button class="opt ${on ? 'on' : ''}" data-act="tier" data-i="${sh.i}" data-tier="${tier}" ${st.stay && st.stay.booked ? 'disabled' : ''}><div><b>${TIERS[tier].long}</b><small>${esc(TIERS[tier].perks)} · ${TIERS[tier].cancellable ? 'annulable' : 'non annulable'}${s.units > 1 ? ' · ' + s.units + ' unités' : ''}</small></div><span>${euro(s.total)}</span></button>` }).join('')}
-      ${st.stay && st.stay.booked ? `<p class="hint">${ICON.lock} Logement réservé : changez-le depuis « Sécuriser ».</p>` : ''}
+      ${['confort', 'std', 'eco'].map((tier, _, all) => { const s = makeStay(st.city, tier, e.from, e.nights, hh), ref = Math.min(...['confort', 'std', 'eco'].map((x) => makeStay(st.city, x, e.from, e.nights, hh).total)), on = st.stay && st.stay.tier === tier; return `<button class="opt ${on ? 'on' : ''}" data-act="tier" data-i="${sh.i}" data-tier="${tier}" ${st.stay && st.stay.booked ? 'disabled' : ''}><div><b>${TIERS[tier].long}</b><small>${esc(TIERS[tier].perks)} · ${TIERS[tier].cancellable ? 'annulable' : 'non annulable'}${s.units > 1 ? ' · ' + s.units + ' unités' : ''}</small></div><span>${level(s.total, ref)}</span></button>` }).join('')}
+      ${st.stay && st.stay.booked ? `<p class="hint">${ICON.lock} Logement réservé : changez-le depuis « Réserver ».</p>` : ''}
       <div class="row-btns"><button class="btn" data-act="move-stop" data-i="${sh.i}" data-d="-1" ${sh.i === 0 ? 'disabled' : ''}>Avancer l'étape</button><button class="btn" data-act="move-stop" data-i="${sh.i}" data-d="1" ${sh.i === t.stops.length - 1 ? 'disabled' : ''}>Reculer l'étape</button></div>
       ${t.stops.length > 1 ? `<button class="link danger" data-act="rm-stop" data-i="${sh.i}">Retirer ${esc(C.n)} du voyage</button>` : ''}`
   } else if (sh.s === 'stay') {
     const st = t.stops[sh.i], s = st.stay
     title = s.name
     body = `<p><b>${esc(TIERS[s.tier].long)}</b> · quartier ${esc(s.q)}, ${esc(CITIES[st.city].n)}</p>
-      <div class="facts"><div><small>Arrivée</small><b>${fmtDay(s.from)}</b><small>${s.checkin} – ${s.until === '24:00' ? '24 h/24' : s.until}</small></div><div><small>Départ</small><b>${fmtDay(addDays(s.from, s.nights))}</b><small>avant ${s.checkout}</small></div><div><small>Prix</small><b>${euro(s.total)}</b><small>${euro(s.priceNight)}/nuit${s.units > 1 ? ' · ' + s.units + ' unités' : ''}</small></div></div>
+      <div class="facts"><div><small>Arrivée</small><b>${fmtDay(s.from)}</b><small>${s.checkin} – ${s.until === '24:00' ? '24 h/24' : s.until}</small></div><div><small>Départ</small><b>${fmtDay(addDays(s.from, s.nights))}</b><small>avant ${s.checkout}</small></div><div><small>Prix</small><b>${isReal(s) ? euro(s.total) : 'À chercher'}</b><small>${isReal(s) ? euro(s.priceNight) + '/nuit' : 'via les liens ci-dessous'}${s.units > 1 ? ' · ' + s.units + ' unités' : ''}</small></div></div>
       <div class="row-btns">${offerBtns(offers(t, hh, 'stay', sh.i), '')}</div>
       ${typeof liveStayHtml === 'function' ? liveStayHtml(t, sh.i) : ''}
       <p class="hint">${s.real ? esc([s.kind, s.rating, s.note].filter(Boolean).join(' · ')) : esc(TIERS[s.tier].perks)} · ${s.cancellable ? 'annulation gratuite jusqu\'à 48 h avant' : 'non annulable'}.</p>
@@ -460,15 +510,15 @@ function viewSheet() {
   } else if (sh.s === 'leg') {
     const l = t.legs[sh.i], o = l.opt, exp = legExpectedDate(t, sh.i)
     title = `${CITIES[l.from].n} → ${CITIES[l.to].n}`
-    const opts = legOptions(l.from, l.to, exp, hh).sort((a, b) => a.dep - b.dep)
+    const opts = legOptions(l.from, l.to, exp, hh).sort((a, b) => a.dep - b.dep), refP = Math.min(...opts.map((x) => x.price))
     body = `<p class="hint">${fmtDayLong(exp)} · ${l.booked ? ICON.lock + ' billet réservé, ' + (o.cancellable ? 'échangeable' : 'non échangeable') : 'choisissez votre départ'}</p>
       ${typeof liveLegHtml === 'function' ? liveLegHtml(t, sh.i) : ''}
-      <details class="est" ${o && !o.real ? 'open' : ''}><summary>Estimations (en attendant les vraies offres)</summary>
+      <details class="est" ${o && !o.real ? 'open' : ''}><summary>Horaires types (en attendant les vraies offres)</summary>
       <div class="opts">${opts.map((x) => `<button class="opt ${o && x.key === o.key ? 'on' : ''} ${S.prefs.modes[x.mode] ? '' : 'off'}" data-act="pick-leg" data-i="${sh.i}" data-key="${x.key}" ${l.booked ? 'disabled' : ''}>
         <div class="om">${modeIcon(x.mode)}</div>
         <div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''} (${x.conn} min)` : ' · direct'}${x.cancellable ? ' · échangeable' : ''}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}</small></div>
-        <span>${euro(x.price)}</span></button>`).join('')}</div>
-      <p class="hint">Estimations pour ${esc(hhLabel(hh))}, calculées à partir des distances : ce ne sont pas des offres. Les modes que vous n'acceptez pas sont grisés.</p></details>
+        <span>${level(x.price, refP)}</span></button>`).join('')}</div>
+      <p class="hint">Horaires types et niveaux de prix comparés, calculés à partir des distances : ce ne sont pas des offres. Les modes que vous n'acceptez pas sont grisés.</p></details>
       ${o ? `<h3>Voir les offres</h3><div class="row-btns">${offerBtns(offers(t, hh, 'leg', sh.i), '')}</div>` : ''}
       ${o ? `<button class="btn ${l.booked ? '' : 'primary'} wide" data-act="book" data-kind="leg" data-i="${sh.i}">${l.booked ? 'Annuler le marquage « réservé »' : 'J\'ai réservé ce trajet'}</button>` : ''}`
   } else if (sh.s === 'addstop') {
@@ -477,12 +527,19 @@ function viewSheet() {
       <label class="field"><span>Position</span><select id="new-pos">${t.stops.map((s, i) => `<option value="${i + 1}" ${i === t.stops.length - 1 ? 'selected' : ''}>Après ${esc(CITIES[s.city].n)}</option>`).join('')}<option value="0">En premier</option></select></label>
       <div class="stepper"><span>Nuits</span><b id="new-n">2</b></div>
       <button class="btn primary big wide" data-act="add-stop">Ajouter</button>`
+  } else if (sh.s === 'share') {
+    title = 'Partager ce voyage'
+    body = `<p>Envoyez ce lien à vos compagnons de voyage (message, e-mail…). En l'ouvrant, ils reçoivent une copie du voyage et des voyageurs, sans compte ni réglage.</p>
+      <label class="field"><span>Lien du voyage</span><input id="share-url" readonly value="${esc(R.shareUrl || '')}"></label>
+      <button class="btn primary big wide" data-act="copy-share">Copier le lien</button>
+      <p class="hint">${ICON.info} Le voyage est contenu dans le lien lui-même : il ne passe par aucun serveur. C'est une copie : les changements de chacun ne se mélangent pas. Pour travailler à plusieurs sur le même voyage, renvoyez un lien après modification.</p>`
   } else if (sh.s === 'trip-set') {
     title = 'Paramètres du voyage'
     body = `<label class="field"><span>Date de départ</span><input type="date" value="${t.start}" data-change="trip-start"></label>
       <label class="field"><span>Ville de départ</span><select data-change="trip-origin">${cityOptions(t.origin)}</select></label>
       <label class="check"><input type="checkbox" ${t.roundTrip ? 'checked' : ''} data-change="trip-round"> Revenir à ${esc(CITIES[t.origin].n)} à la fin</label>
       <label class="field"><span>Foyer</span><select data-change="trip-hh">${S.households.map((h) => `<option value="${h.id}" ${h.id === hh.id ? 'selected' : ''}>${esc(h.name)} (${esc(hhLabel(h))})</option>`).join('')}</select></label>
+      <button class="btn wide" data-act="share">${ICON.share} Partager ce voyage par un lien</button>
       <button class="link danger" data-act="del-trip">Supprimer ce voyage</button>`
   }
   return `<div class="sheet-bg" data-act="close-sheet"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="sh-grab"></div><div class="sh-h"><h2>${esc(title)}</h2><button class="icon-btn" data-act="close-sheet" aria-label="Fermer">${ICON.x}</button></div><div class="sh-b">${body}</div></div>`
@@ -501,16 +558,23 @@ function commitTrip(t, reprice) { sync(t, hhOf(t), reprice); save(); render() }
 async function createTrip(text) {
   const cands = candidates(text).filter((c) => !GEO.state[normCity(c)] || GEO.state[normCity(c)] === 'pending' || GEO.state[normCity(c)] === 'offline')
   if (cands.length) { toast('Recherche des destinations…'); await Promise.all(cands.map(geocode)) }
-  const p = parseTrip(text)
+  let p = draftParse(text)
+  // Recherches réelles activées : l'IA relit la phrase (dates, fêtes, durées par ville) ; l'analyse locale reste le secours.
+  if (!p.adjusted && typeof aiParse === 'function' && typeof liveReady === 'function' && liveReady()) {
+    toast('Lecture de votre demande…')
+    const ai = await aiParse(text).catch(() => null)
+    if (ai && ai.stops.length) p = ai
+  }
   if (!p.stops.length) { toast('Je n\'ai reconnu aucune ville. Essayez « Lisbonne puis Porto, 6 jours en mai ».'); return }
   if (!S.households.length) { R.pendingCreate = text; R.view = 'onboard'; R.ob = 0; editHh = null; toast('Dites-moi d\'abord qui voyage : sans cela, pas de prix juste.'); render(); return }
   const hh = hhOf(null), t = newTrip(p, S.homeCity)
   t.hhId = hh.id
   const sc = scenarios(t, hh, S.prefs), rec = sc.find((s) => s.recommended)
-  Object.assign(t, rec.trip, { id: t.id, created: t.created, hhId: hh.id })
+  Object.assign(t, (rec || sc[0]).trip, { id: t.id, created: t.created, hhId: hh.id })
   S.trips.push(t); save()
-  R.view = 'trip'; R.tripId = t.id; R.tab = 'scenarios'; R.draft = ''; R.dayIdx = null; R.friseScroll = 0
+  R.view = 'trip'; R.tripId = t.id; R.tab = rec ? 'scenarios' : 'frise'; R.draft = ''; R.adj = null; R.dayIdx = null; R.friseScroll = 0
   render(); window.scrollTo(0, 0)
+  if (!rec) toast('Un point bloque encore : la correction est proposée sur la frise.')
 }
 function createDemo() {
   const hh = hhOf(null)
@@ -523,7 +587,6 @@ function createDemo() {
   S.trips.push(t); save()
   R.view = 'trip'; R.tripId = t.id; R.tab = 'frise'; R.dayIdx = null
   render()
-  toast('Le logement de Venise est déjà réservé. Étirez Florence d\'une nuit pour voir le moteur réagir.')
 }
 function ensureHh() { if (!S.households.find((h) => h.id === editHh.id)) S.households.push(editHh); if (!S.activeHh) S.activeHh = editHh.id }
 function saveHh() {
@@ -574,7 +637,10 @@ const ACTIONS = {
   tab: (el) => { R.tab = el.dataset.k; R.sheet = null; render() },
   sheet: (el) => openSheet(el.dataset.s, { i: el.dataset.i != null ? Number(el.dataset.i) : undefined, id: el.dataset.id }),
   'close-sheet': () => { R.sheet = null; render() },
-  'tip-ok': () => { S.tips.stretch = true; save(); render() },
+  'adj-n': (el) => { const p = draftParse(R.draft), i = Number(el.dataset.i); R.adj.nights[i] = Math.max(1, Math.min(60, p.nights[i] + Number(el.dataset.d))); updatePreview() },
+  share: () => shareTrip(trip()),
+  'copy-share': async () => { try { await navigator.clipboard.writeText(R.shareUrl); toast('Lien copié.') } catch (e) { const i = document.getElementById('share-url'); if (i) { i.select(); toast('Lien sélectionné : copiez-le.') } } },
+  'tip-ok': (el) => { if (el.dataset.k === 'demo') S.tips.demo = true; else S.tips.stretch = true; save(); render() },
   fix: (el) => {
     const t = trip(), x = issuesOf(t).find((i) => i.key === el.dataset.key)
     if (!x) return render()
@@ -736,6 +802,7 @@ root.addEventListener('keydown', (e) => { if (e.target.id === 'describe' && e.ke
 root.addEventListener('change', async (e) => {
   const k = e.target.dataset.change, t = trip()
   if (k === 'home-city') { S.homeCity = e.target.value; save() }
+  if (k === 'adj-start' && e.target.value) { draftParse(R.draft); R.adj.start = e.target.value; updatePreview() }
   if (k === 'trip-start' && e.target.value) { t.start = e.target.value; commitTrip(t, true) }
   if (k === 'trip-origin') { t.origin = e.target.value; commitTrip(t) }
   if (k === 'trip-round') { t.roundTrip = e.target.checked; commitTrip(t) }
@@ -774,8 +841,58 @@ const endDrag = () => {
 window.addEventListener('pointerup', endDrag)
 window.addEventListener('pointercancel', endDrag)
 
+/* ---------- Partage d'un voyage par simple lien (le voyage est dans le lien, aucun serveur) ---------- */
+const b64u = (u8) => { let bin = ''; for (let i = 0; i < u8.length; i += 32768) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') }
+const unb64u = (s) => { const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/')), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u }
+async function zip(u8, how) { const s = new Blob([u8]).stream().pipeThrough(how === 'in' ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw')); return new Uint8Array(await new Response(s).arrayBuffer()) }
+function sharePayload(t) {
+  const hh = hhOf(t), tr = clone(t)
+  tr.legs.forEach((l) => { delete l.real; delete l.watch }); tr.stops.forEach((s) => { delete s.real; if (s.stay) delete s.stay.watch })
+  delete tr.demo; delete tr.ignored
+  const cities = {}; [tr.origin, ...tr.stops.map((s) => s.city)].forEach((k) => { if (S.custom && S.custom[k]) cities[k] = S.custom[k] })
+  return { app: 'wayline', v: 1, trip: tr, hh: { name: hh.name, adults: hh.adults, children: hh.children }, cities }
+}
+async function shareUrlOf(t) {
+  let b = new TextEncoder().encode(JSON.stringify(sharePayload(t))), z = 'j'
+  if (window.CompressionStream) { try { b = await zip(b, 'in'); z = 'z' } catch (e) {} }
+  return location.origin + location.pathname + '#voyage=' + z + b64u(b)
+}
+async function shareTrip(t) {
+  if (!t) return
+  R.shareUrl = await shareUrlOf(t)
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ title: 'Wayline : ' + tripTitle(t), text: 'Notre voyage ' + tripTitle(t) + ' sur Wayline', url: R.shareUrl }); return } catch (e) { if (e && e.name === 'AbortError') return }
+  }
+  openSheet('share', {})
+}
+async function receiveShared(code) {
+  try {
+    let b = unb64u(code.slice(1))
+    if (code[0] === 'z') b = await zip(b, 'out')
+    const d = JSON.parse(new TextDecoder().decode(b))
+    if (!d || d.app !== 'wayline' || !d.trip || !d.hh) throw 0
+    S.custom = S.custom || {}
+    for (const [k, c] of Object.entries(d.cities || {})) if (!CITIES[k]) { S.custom[k] = c; addCity(k, c) }
+    ALIASES = buildAliases()
+    const t = d.trip
+    if (!CITIES[t.origin] || t.stops.some((s) => !CITIES[s.city])) throw 0
+    const sig = paxSig(d.hh)
+    let hh = S.households.find((h) => paxSig(h) === sig)
+    if (!hh) { hh = { id: uid(), name: String(d.hh.name || 'Voyageurs'), adults: Math.max(1, Number(d.hh.adults) || 1), children: (d.hh.children || []).map((c) => ({ id: uid(), age: Math.max(0, Math.min(17, Number(c.age) || 0)) })) }; S.households.push(hh) }
+    if (!S.activeHh) S.activeHh = hh.id
+    S.onboarded = true
+    Object.assign(t, { id: uid(), created: Date.now(), hhId: hh.id, ignored: [], shared: true })
+    S.trips.push(t); save()
+    R.view = 'trip'; R.tripId = t.id; R.tab = 'frise'
+    toast('Voyage reçu : ' + tripTitle(t) + '.')
+  } catch (e) { toast('Ce lien de voyage est incomplet ou abîmé.') }
+  history.replaceState(null, '', location.pathname + location.search)
+  render()
+}
+
 /* ---------- Démarrage ---------- */
 if (S.onboarded && !S.households.length) R.view = 'home'
 render()
+if (location.hash.startsWith('#voyage=')) receiveShared(location.hash.slice(8))
 document.documentElement.classList.add('ready')
 if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}))

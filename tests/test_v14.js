@@ -34,7 +34,7 @@ function fakeClaude(route) {
     check(await page.evaluate(() => VERSION) >= '1.4', 'VERSION >= 1.4')
     await page.click('[data-act="ob-next"]'); await page.click('[data-act="ob-done"]')
     await page.click('[data-act="demo"]')
-    check(/estimés?/.test(await page.textContent('.live-b')), 'bannière : éléments encore estimés')
+    check(/prix réels? à chercher/.test(await page.textContent('.live-b')), 'bannière : prix réels à chercher (V1.7 : plus d\'« estimés »)')
     await page.click('[data-act="live-trip"]')
     check(!!(await page.$('#lv-set')), 'sans configuration : ouvre les réglages des recherches réelles')
     check(await page.evaluate(() => LV.provider) === 'gemini', 'fournisseur par défaut pendant la bêta : Gemini')
