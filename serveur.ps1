@@ -4,12 +4,12 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $port = 8790
 $prefix = "http://localhost:$port/"
 $mime = @{ '.html'='text/html; charset=utf-8'; '.js'='text/javascript; charset=utf-8'; '.mjs'='text/javascript; charset=utf-8'; '.css'='text/css';
-  '.png'='image/png'; '.svg'='image/svg+xml'; '.json'='application/json'; '.webmanifest'='application/manifest+json'; '.wasm'='application/wasm'; '.gz'='application/octet-stream' }
+  '.png'='image/png'; '.woff2'='font/woff2'; '.svg'='image/svg+xml'; '.json'='application/json'; '.webmanifest'='application/manifest+json'; '.wasm'='application/wasm'; '.gz'='application/octet-stream' }
 $l = New-Object System.Net.HttpListener
 $l.Prefixes.Add($prefix)
 try { $l.Start() } catch { Write-Host "Port $port deja utilise : Wayline est probablement deja ouvert." -ForegroundColor Yellow; Start-Process $prefix; exit }
 Write-Host ""
-Write-Host "  Wayline V1.2 - Votre voyage multidestinations, sans conflit." -ForegroundColor Cyan
+Write-Host "  Wayline V1.3 - Votre voyage multidestinations, sans conflit." -ForegroundColor Cyan
 Write-Host "  Adresse : $prefix"
 Write-Host "  Laisse cette fenetre ouverte (reduis-la). Ferme-la pour arreter Wayline."
 Start-Process $prefix

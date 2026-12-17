@@ -1,7 +1,7 @@
-// Wayline : interface. Tout reste sur l'appareil (localStorage), rien n'est envoyé à un serveur.
+// Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '1.2'
+const VERSION = '1.3'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -43,7 +43,7 @@ function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) return Object.assign(DEFAULT(), JSON.parse(raw)) } catch (e) {}
   return DEFAULT()
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch (e) {} }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch (e) {} if (typeof cloudTouch === 'function') cloudTouch() }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const trip = () => S.trips.find((t) => t.id === R.tripId)
 const hhOf = (t) => S.households.find((h) => h.id === (t && t.hhId)) || S.households.find((h) => h.id === S.activeHh) || S.households[0] || { id: 'tmp', name: 'Moi', adults: 1, children: [] }
@@ -156,7 +156,7 @@ function viewHome() {
   const hh = hhOf(null)
   const trips = S.trips.slice().sort((a, b) => b.created - a.created)
   return `<main class="home">
-    <header class="top"><div class="brand">${logo()}<b>Wayline</b><span class="beta">V${VERSION} · prototype</span></div><button class="icon-btn" data-act="go-settings" aria-label="Réglages">${ICON.gear}</button></header>
+    <header class="top"><div class="brand">${logo()}<b>Wayline</b><span class="beta">V${VERSION} · bêta</span></div><div class="top-a">${typeof cloudPill === 'function' ? cloudPill() : ''}<button class="icon-btn" data-act="go-settings" aria-label="Réglages">${ICON.gear}</button></div></header>
     <section class="hero">
       <button class="hh-pill" data-act="sheet" data-s="hh-active">${hhPills(hh)}<span class="pill-edit">Modifier</span></button>
       <h1>Où allez-vous&nbsp;?</h1>
@@ -172,7 +172,7 @@ function viewHome() {
       <h2>Mes voyages</h2>
       ${trips.length ? trips.map(tripCard).join('') : `<div class="empty-card"><p>Aucun voyage pour l'instant. Décrivez-en un ci-dessus, ou ouvrez l'exemple pour voir la frise et le moteur de cohérence en action.</p><button class="btn" data-act="demo">Ouvrir le voyage exemple (Italie en famille)</button></div>`}
     </section>
-    <p class="foot-note">${ICON.info} Prototype : prix, horaires et logements sont simulés pour tester l'expérience. Vos voyages restent sur cet appareil.</p>
+    <p class="foot-note">${ICON.info} Version bêta : prix, horaires et logements sont des estimations, à vérifier sur le site du vendeur avant de réserver. ${typeof cloudOn === 'function' && cloudOn() ? 'Vos voyages sont synchronisés avec votre dépôt GitHub privé.' : 'Vos voyages restent sur cet appareil (synchronisation possible dans Réglages).'}</p>
   </main>`
 }
 function hhPills(hh) {
@@ -312,7 +312,7 @@ function offersList(t, hh) {
   t.stops.forEach((st, i) => { if (st.stay) rows.push({ d: st.stay.from, ic: ICON.bed, t: `${st.stay.name}, ${CITIES[st.city].n}`, s: `${fmtShort(st.stay.from)} → ${fmtShort(addDays(st.stay.from, st.stay.nights))} · ${st.stay.nights} nuit${st.stay.nights > 1 ? 's' : ''}`, price: st.stay.total, o: offers(t, hh, 'stay', i), b: st.stay.booked }) })
   rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.ic === ICON.bed ? 1 : -1))
   return `<ul class="offers">${rows.map((r) => `<li><div class="of-h">${r.ic}<div><b>${esc(r.t)}</b><small>${esc(r.s)}</small></div><span>${r.b ? ICON.lock : euro(r.price)}</span></div><div class="of-a">${offerBtns(r.o)}</div></li>`).join('')}</ul>
-    <p class="hint">Les liens ouvrent la vraie recherche, préremplie avec vos villes, dates et voyageurs. Les prix affichés ici restent simulés.</p>`
+    <p class="hint">Les liens ouvrent la vraie recherche, préremplie avec vos villes, dates et voyageurs. Les prix affichés ici sont des estimations.</p>`
 }
 
 /* ---------- Sécuriser (panier) ---------- */
@@ -422,12 +422,15 @@ function viewSettings() {
       <h3>Transports acceptés</h3><div class="modes">${Object.keys(MODES).map((m) => `<button class="mode-tg ${p.modes[m] ? 'on' : ''}" data-act="mode" data-m="${m}">${modeIcon(m)}<span>${MODES[m].label}</span></button>`).join('')}</div>
       <label class="field"><span>Ville de départ habituelle</span><select data-change="home-city">${cityOptions(S.homeCity)}</select></label>
     </section>
+    ${typeof cloudSettingsHtml === 'function' ? cloudSettingsHtml() : ''}
     <section><h2>Mes données</h2>
-      <p class="hint">Tout reste sur cet appareil. Pour changer d'appareil : enregistrez une sauvegarde, puis ouvrez-la sur l'autre.</p>
+      <p class="hint">Tout reste sur cet appareil. Pour retrouver vos voyages ailleurs : activez la synchronisation ci-dessus, ou enregistrez une sauvegarde et ouvrez-la sur l'autre appareil.</p>
       <div class="row-btns"><button class="btn" data-act="export">Enregistrer une sauvegarde</button><label class="btn">Ouvrir une sauvegarde…<input type="file" accept=".json,application/json" data-change="import" hidden></label></div>
       <button class="link danger" data-act="reset">Tout effacer et recommencer</button>
     </section>
-    <section><h2>À propos</h2><p class="hint">Wayline V${VERSION}, prototype. Les prix, horaires, gares et logements sont simulés à partir des distances réelles entre villes, pour tester l'expérience : ils ne correspondent pas à des offres réelles. Les liens vers les offres (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps) ouvrent une vraie recherche, préremplie avec vos villes, dates et voyageurs.</p></section>
+    ${typeof privacyHtml === 'function' ? privacyHtml() : ''}
+    <section><h2>À propos</h2><p class="hint">Wayline V${VERSION}, version bêta, fournie « en l'état », sans garantie. Les prix, horaires, gares et logements affichés sont des <b>estimations</b> calculées à partir des distances réelles entre villes : ce ne sont pas des offres. Vérifiez toujours le prix et les conditions sur le site du vendeur avant de réserver. Les liens vers les offres (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps) ouvrent une vraie recherche, préremplie avec vos villes, dates et voyageurs.</p>
+      <p class="hint">Sources : recherche de villes <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (données GeoNames, licence CC BY 4.0). Polices Atkinson Hyperlegible et Bricolage Grotesque (SIL Open Font License 1.1), hébergées avec l'application. © 2026 Wayline. Tous droits réservés.</p></section>
   </main>`
 }
 function cityOptions(sel) { return Object.entries(CITIES).sort((a, b) => a[1].n.localeCompare(b[1].n)).map(([k, c]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(c.n)}</option>`).join('') }

@@ -1,15 +1,15 @@
-WAYLINE V1.2 – Votre voyage multidestinations, sans conflit.
-=============================================================
+WAYLINE V1.3 (BÊTA) – Votre voyage multidestinations, sans conflit.
+===================================================================
 
 Wayline assemble logements et trajets d'un voyage en plusieurs étapes, vérifie que
 tout s'enchaîne (dates, horaires, accueil, correspondances, enfants) et propose
 trois scénarios complets pour décider vite. Toutes les destinations du monde :
 286 villes intégrées (hors ligne) et recherche en ligne de toutes les autres.
 
-PROTOTYPE : DONNÉES SIMULÉES
-Dans cette première version, les prix, horaires, gares et logements sont SIMULÉS à
-partir des distances réelles entre villes. Ils servent à tester l'expérience, pas à
-réserver. Les liens vers les offres ouvrent en revanche une vraie recherche, préremplie
+VERSION BÊTA : PRIX ESTIMÉS
+Les prix, horaires, gares et logements affichés sont des ESTIMATIONS calculées à
+partir des distances réelles entre villes. Vérifiez toujours sur le site du vendeur
+avant de réserver. Les liens vers les offres ouvrent en revanche une vraie recherche, préremplie
 avec villes, dates et voyageurs (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps).
 
 CE DOSSIER EST L'APPLICATION COMPLÈTE
@@ -29,10 +29,14 @@ Rien à installer, aucune commande à taper. Trois façons de l'ouvrir :
    Laisse la fenêtre ouverte pendant que tu utilises l'app.
 
 TES DONNÉES
-Tes foyers et tes voyages restent uniquement sur l'appareil utilisé, dans le
-navigateur. Rien n'est envoyé à un serveur.
-Pour passer d'un appareil à l'autre : Réglages > Mes données > « Enregistrer une
-sauvegarde », puis sur l'autre appareil « Ouvrir une sauvegarde… ».
+Tes foyers et tes voyages restent sur l'appareil utilisé, dans le navigateur.
+Wayline n'a ni compte ni serveur.
+SYNCHRONISATION (NOUVEAU EN V1.3, comme ScaniBook) : Réglages > « Synchronisation
+entre appareils ». Les voyages sont rangés dans TON dépôt GitHub privé
+(« wayline-data »), avec un jeton limité à ce seul dépôt. Tous les appareils
+connectés au même dépôt voient les mêmes voyages.
+Sans synchronisation : Réglages > Mes données > « Enregistrer une sauvegarde »,
+puis sur l'autre appareil « Ouvrir une sauvegarde… ».
 
 NOUVEAUTÉS
-Voir NOUVEAUTES_V1.2.txt (et les fichiers NOUVEAUTES des versions précédentes).
+Voir NOUVEAUTES_V1.3.txt (et les fichiers NOUVEAUTES des versions précédentes).

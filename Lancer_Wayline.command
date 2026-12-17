@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 PORT=8790
 URL="http://localhost:$PORT/"
 echo ""
-echo "  Wayline V1.2 : votre voyage multidestinations, sans conflit."
+echo "  Wayline V1.3 : votre voyage multidestinations, sans conflit."
 echo "  Adresse : $URL"
 echo "  Laisse cette fenêtre ouverte. Ferme-la pour arrêter Wayline."
 echo ""
@@ -15,7 +15,7 @@ if command -v python3 >/dev/null 2>&1 && xcode-select -p >/dev/null 2>&1 || [ -x
 import http.server, sys
 H = http.server.SimpleHTTPRequestHandler
 H.extensions_map.update({'.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm',
-  '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.json': 'application/json', '.gz': 'application/octet-stream'})
+  '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.gz': 'application/octet-stream'})
 http.server.ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), H).serve_forever()
 PY
 elif command -v node >/dev/null 2>&1; then
