@@ -3,19 +3,24 @@ Base : WAYLINE V1.4. Comme ScaniBook : version gratuite de Gemini avant la bascu
 
 1. DEUX FOURNISSEURS, UN SEUL RÉGLAGE
    Réglages › Recherches réelles › Fournisseur :
-   - Google Gemini (par défaut pendant la bêta) avec une clé GRATUITE, sans
-     facturation : modèle Gemini 2.5 Flash, recherche Google comprise, environ
-     500 recherches par jour, 0 €.
-   - Claude (Anthropic) : pour la version définitive (l'abonnement Claude Pro ne
+   - Google Gemini (par défaut pendant la bêta), avec une clé GRATUITE, sans
+     facturation, comme ScaniBook ;
+   - Claude (Anthropic) pour la version définitive (l'abonnement Claude Pro ne
      couvre pas l'usage par une application, facturé à part par Anthropic).
-2. À SAVOIR AVEC L'OFFRE GRATUITE
-   Google peut utiliser les demandes (villes, dates, composition du foyer) pour
-   améliorer ses produits : à signaler aux bêta-testeurs.
-   Avec une clé gratuite, seuls les modèles Gemini 2.5 ont la recherche Google :
-   si un modèle Gemini 3 est choisi, Wayline le dit et indique quoi faire.
-   Quota du jour atteint : message clair, reprise le lendemain.
-   Plus tard, activer la facturation ouvre les modèles Gemini 3 (5 000 recherches
-   gratuites par mois, puis quelques dixièmes de centime par recherche).
+2. CHOIX DES MODÈLES GEMINI : COMME SCANIBOOK
+   Wayline n'impose pas une version de Gemini. Par défaut, il prend le modèle le
+   plus récent de sa liste, gemini-3.8-flash. Si Google ne le propose pas (ou
+   refuse la recherche Google avec votre clé), il passe au suivant :
+   3.6-flash, puis 3.5-flash-lite, 2.5-flash et 2.5-flash-lite, toujours vers un
+   modèle de même famille ou moins cher, et il le dit. La liste est mise à jour
+   chaque jour à partir des modèles que Google propose réellement pour votre clé.
+   Un modèle « éco », moins cher, sert aux tâches de fond (recherche automatique
+   à la création d'un voyage, test de connexion). Les deux se choisissent dans
+   Réglages › Recherches réelles. Une fois choisi, le modèle principal ne change
+   plus : quand un modèle plus récent sort, Wayline le signale (« Utiliser »)
+   sans en changer de lui-même.
+   Avec une clé gratuite, Google peut utiliser les demandes (villes, dates,
+   composition du foyer) pour améliorer ses produits : à signaler aux testeurs.
 3. SERVEUR RELAIS
    outils/relais_ia.js transmet maintenant Gemini (GEMINI_KEY) et Claude
    (ANTHROPIC_KEY) : les bêta-testeurs n'ont besoin d'aucune clé.
