@@ -16,5 +16,5 @@ Composants tiers (third-party components), sous leur propre licence :
   SIL Open Font License 1.1 (texte complet : assets/fonts/OFL-AtkinsonHyperlegible.txt).
 - assets/fonts/bricolage-*.woff2 : police Bricolage Grotesque, SIL Open Font License 1.1
   (texte complet : assets/fonts/OFL-BricolageGrotesque.txt).
-- Recherches réelles : Claude (Anthropic), avec recherche web ; chaque offre indique sa source.
+- Recherches réelles : Google Gemini (recherche Google) pendant la bêta, ou Claude (Anthropic) avec recherche web ; chaque offre indique sa source.
 - Recherche de villes : Open-Meteo Geocoding API (données GeoNames, CC BY 4.0).

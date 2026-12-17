@@ -37,7 +37,9 @@ function fakeClaude(route) {
     check(/estimés?/.test(await page.textContent('.live-b')), 'bannière : éléments encore estimés')
     await page.click('[data-act="live-trip"]')
     check(!!(await page.$('#lv-set')), 'sans configuration : ouvre les réglages des recherches réelles')
-    await page.click('#lv-set details summary'); await page.fill('#lv-key', 'sk-ant-TEST'); await page.$eval('#lv-key', (e) => e.dispatchEvent(new Event('change', { bubbles: true })))
+    check(await page.evaluate(() => LV.provider) === 'gemini', 'fournisseur par défaut pendant la bêta : Gemini')
+    await page.click('[data-act="live-prov"][data-v="claude"]')
+    await page.fill('#lv-key', 'sk-ant-TEST'); await page.$eval('#lv-key', (e) => e.dispatchEvent(new Event('change', { bubbles: true })))
     await page.click('[data-act="live-test"]')
     await page.waitForFunction(() => /opérationnelles/.test(document.getElementById('lv-msg')?.textContent || ''))
     const c0 = calls[0]

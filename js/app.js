@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '1.4'
+const VERSION = '1.5'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -437,7 +437,7 @@ function viewSettings() {
     </section>
     ${typeof privacyHtml === 'function' ? privacyHtml() : ''}
     <section><h2>À propos</h2><p class="hint">Wayline V${VERSION}, version bêta, fournie « en l'état », sans garantie. Avec les recherches réelles, Wayline trouve sur le web les vrais horaires, prix et logements disponibles et indique leur source ; les prix bougent, confirmez toujours sur le site du vendeur avant de payer. Un élément marqué « Estimation » n'a pas encore été cherché : il est calculé à partir des distances et n'est pas une offre. Les liens vers les offres (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps) ouvrent une vraie recherche, préremplie avec vos villes, dates et voyageurs.</p>
-      <p class="hint">Sources : recherches réelles par Claude (Anthropic) avec recherche web, sur les sites des transporteurs et des plateformes indiqués pour chaque offre ; recherche de villes <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (données GeoNames, licence CC BY 4.0). Polices Atkinson Hyperlegible et Bricolage Grotesque (SIL Open Font License 1.1), hébergées avec l'application. © 2026 Wayline. Tous droits réservés.</p></section>
+      <p class="hint">Sources : recherches réelles par Google Gemini (recherche Google) pendant la bêta ou Claude (Anthropic) avec recherche web, sur les sites des transporteurs et des plateformes indiqués pour chaque offre ; recherche de villes <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (données GeoNames, licence CC BY 4.0). Polices Atkinson Hyperlegible et Bricolage Grotesque (SIL Open Font License 1.1), hébergées avec l'application. © 2026 Wayline. Tous droits réservés.</p></section>
   </main>`
 }
 function cityOptions(sel) { return Object.entries(CITIES).sort((a, b) => a[1].n.localeCompare(b[1].n)).map(([k, c]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(c.n)}</option>`).join('') }

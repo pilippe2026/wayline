@@ -1,4 +1,4 @@
-WAYLINE V1.4 – INSTALLATION SUR iPHONE, iPAD, MAC ET PC
+WAYLINE V1.5 – INSTALLATION SUR iPHONE, iPAD, MAC ET PC
 ================================================================
 Gratuit, sans App Store, sans validation Apple. Environ 10 minutes, une seule fois.
 
@@ -20,7 +20,7 @@ restent sur son propre appareil (rien n'est envoyé à l'hébergement).
        l'app est visible, jamais les données des utilisateurs)
      - Clique « Create repository ».
   3. Clique le lien « uploading an existing file ».
-  4. Décompresse le zip, ouvre le dossier « WAYLINE V1.4 », sélectionne TOUT
+  4. Décompresse le zip, ouvre le dossier « WAYLINE V1.5 », sélectionne TOUT
      son contenu (index.html, js, styles.css, sw.js, .nojekyll…) et glisse-le dans la page.
      Astuce Mac : pour voir .nojekyll, appuie sur Cmd + Maj + point dans le Finder.
      Clique « Commit changes ».
@@ -30,7 +30,7 @@ restent sur son propre appareil (rien n'est envoyé à l'hébergement).
 
   Option B – Netlify Drop (encore plus simple, sans dépôt)
   1. Va sur https://app.netlify.com/drop et crée un compte gratuit.
-  2. Glisse le dossier « WAYLINE V1.4 » entier dans la page.
+  2. Glisse le dossier « WAYLINE V1.5 » entier dans la page.
   3. L'adresse s'affiche, du type https://nom-au-hasard.netlify.app
      (tu peux la renommer dans « Site configuration »).
 
@@ -72,17 +72,25 @@ SYNCHRONISER SES APPAREILS (V1.3, comme ScaniBook)
      appareils » > pseudo GitHub, jeton > « Tester la connexion ».
   Ensuite tout est automatique. Chaque bêta-testeur crée SON propre dépôt privé.
 
-ACTIVER LES RECHERCHES RÉELLES (V1.4)
+ACTIVER LES RECHERCHES RÉELLES (V1.5)
+  Pendant la bêta : Google Gemini (5 000 recherches Google gratuites par mois,
+  puis seulement le texte généré, environ 0,5 centime par recherche).
+  L'abonnement Claude Pro ne couvre pas l'usage par une application : Claude
+  (facturé à part sur console.anthropic.com) viendra ensuite, d'un seul réglage.
+  0. Clé Gemini : https://aistudio.google.com > Get API key > Create API key.
+     Puis active la facturation du projet (Google Cloud > Billing) : sans elle,
+     la recherche Google est refusée. Ajoute une alerte de budget (ex. 5 €).
   Option 1 – Serveur relais (recommandé : les bêta-testeurs n'ont aucune clé)
-  1. Sur https://console.anthropic.com : crée une clé API, avec un plafond de
-     dépenses mensuel (Settings > Limits).
+  1. Garde ta clé Gemini (et plus tard ta clé Claude, créée sur
+     https://console.anthropic.com avec un plafond de dépenses).
   2. Sur https://dash.cloudflare.com (gratuit) : Workers > Create > colle le
      contenu de outils/relais_ia.js > Deploy.
-  3. Settings > Variables : ANTHROPIC_KEY (la clé), RELAIS_CODE (un code d'accès
+  3. Settings > Variables : GEMINI_KEY (et plus tard ANTHROPIC_KEY), RELAIS_CODE (un code d'accès
      de ton choix), ORIGINE = https://pilippe2026.github.io
   4. Dans Wayline : Réglages > Recherches réelles > adresse du Worker et code
      d'accès > « Tester ». Donne l'adresse et le code à tes bêta-testeurs.
-  Option 2 – Ta propre clé Claude, collée dans Réglages > Recherches réelles.
+  Option 2 – Ta clé collée directement dans Réglages > Recherches réelles
+  (fournisseur « Google Gemini »). Pratique pour toi, pas pour les testeurs.
 
 PASSER SES DONNÉES D'UN APPAREIL À L'AUTRE SANS SYNCHRONISATION
   1. Sur l'appareil de départ : Réglages > Mes données > « Enregistrer une sauvegarde ».

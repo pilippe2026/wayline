@@ -1,0 +1,18 @@
+WAYLINE V1.5 – RECHERCHES RÉELLES AVEC GOOGLE GEMINI PENDANT LA BÊTA
+Base : WAYLINE V1.4. Comme ScaniBook pendant sa bêta.
+
+1. DEUX FOURNISSEURS, UN SEUL RÉGLAGE
+   Réglages › Recherches réelles › Fournisseur :
+   - Google Gemini (par défaut pendant la bêta) : la recherche Google est gratuite
+     jusqu'à 5 000 recherches par mois ; il ne reste que le texte généré, environ
+     0,5 centime par recherche avec Gemini 3.5 Flash-Lite (ou 3.6 Flash).
+   - Claude (Anthropic) : pour la version définitive, 2 à 3 centimes par recherche.
+   Pourquoi pas Claude Pro : l'abonnement couvre le chat, pas l'usage par une
+   application (facturé à part par Anthropic).
+2. CLÉ GEMINI : FACTURATION À ACTIVER
+   Sans facturation activée, Google refuse la recherche web : Wayline l'explique
+   clairement au test. Avec la facturation, Google n'utilise pas vos données pour
+   améliorer ses produits. Conseil : une alerte de budget de quelques euros.
+3. SERVEUR RELAIS
+   outils/relais_ia.js transmet maintenant Gemini (GEMINI_KEY) et Claude
+   (ANTHROPIC_KEY) : les bêta-testeurs n'ont besoin d'aucune clé.

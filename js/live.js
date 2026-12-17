@@ -3,7 +3,9 @@
    Wayline cherche lui-même les vrais trajets (trains, vols, cars) et les vrais logements
    disponibles, avec leurs prix, horaires et liens de réservation, puis propose les meilleurs
    selon le foyer et les préférences. Même mécanique que l'IA de ScaniBook (V3.28) :
-   Claude (Anthropic) avec recherche web, clé sur l'appareil OU serveur relais
+   V1.5 : deux fournisseurs. Google Gemini avec la recherche Google (pendant la bêta : 5 000 recherches
+   gratuites par mois, il ne reste que le texte généré, ~0,5 centime) ou Claude (Anthropic) avec recherche
+   web ; passer de l'un à l'autre = un seul réglage. Clé sur l'appareil OU serveur relais
    (la clé reste alors sur le serveur : outils/relais_ia.js).
    Un élément trouvé ainsi porte real: true, son lien (url), sa source et la date de la recherche.
    Tant qu'un élément n'a pas été cherché, il reste une estimation, signalée comme telle.
@@ -11,10 +13,14 @@
    ===================================================================== */
 'use strict'
 
-const LVK = { key: 'wayline.ia.key', relay: 'wayline.ia.relay', code: 'wayline.ia.code', model: 'wayline.ia.model', auto: 'wayline.ia.auto', use: 'wayline.ia.use' }
+const LVK = { provider: 'wayline.ia.provider', gkey: 'wayline.ia.gkey', gmodel: 'wayline.ia.gmodel', key: 'wayline.ia.key', relay: 'wayline.ia.relay', code: 'wayline.ia.code', model: 'wayline.ia.model', auto: 'wayline.ia.auto', use: 'wayline.ia.use' }
 const LV = {
+  GMODELS: [['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite (le moins cher, conseillé pour la bêta)'], ['gemini-3.6-flash', 'Gemini 3.6 Flash (recherches plus fines)']],
   MODELS: [['claude-opus-5-5', 'Claude Opus 5.5 (meilleures recherches)'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (plus économique)'], ['claude-haiku-5-5', 'Claude Haiku 5.5 (le moins cher)']],
-  PRICE: [[/haiku/, 0.10, 0.50], [/sonnet/, 2, 10], [/opus/, 4, 20]], WEB: 0.01, USD_EUR: 0.92,
+  PRICE: [[/haiku/, 0.10, 0.50], [/sonnet/, 2, 10], [/opus/, 4, 20], [/flash-lite/, 0.30, 2.50], [/gemini-3\.6-flash/, 0.75, 3.75], [/flash/, 0.75, 3.75]], USD_EUR: 0.92,
+  WEB: { claude: 0.01, gemini: 0 }, // Gemini : 5 000 recherches Google gratuites par mois (au-delà 0,014 $)
+  get provider() { return LS.get(LVK.provider) === 'claude' ? 'claude' : 'gemini' },
+  get gkey() { return LS.get(LVK.gkey).trim() }, get gmodel() { return LS.get(LVK.gmodel) || 'gemini-3.5-flash-lite' },
   get key() { return LS.get(LVK.key).trim() }, get relay() { return LS.get(LVK.relay).trim().replace(/\/+$/, '') }, get code() { return LS.get(LVK.code).trim() },
   get model() { return LS.get(LVK.model) || 'claude-opus-5-5' }, get auto() { return LS.get(LVK.auto) !== '0' },
   busy: {}, msg: '', queue: Promise.resolve(),
@@ -25,10 +31,37 @@ const LS = {
   del: (k) => { try { localStorage.removeItem(k) } catch (e) {} },
   json: (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') } catch (e) { return null } },
 }
-const liveReady = () => !!(LV.relay || LV.key)
+const liveReady = () => !!(LV.relay || (LV.provider === 'claude' ? LV.key : LV.gkey))
+const curModel = () => (LV.provider === 'claude' ? LV.model : LV.gmodel)
 
-/* ---------- Appel à Claude avec recherche web ---------- */
-async function claudeWeb(task, system, prompt) {
+/* ---------- Le point d'entrée : recherche web avec le fournisseur choisi ---------- */
+function claudeWeb(task, system, prompt) { return LV.provider === 'claude' ? claudeCall(task, system, prompt) : geminiCall(task, system, prompt) }
+
+/* ---------- Google Gemini avec la recherche Google ---------- */
+async function geminiCall(task, system, prompt) {
+  const relay = LV.relay, model = LV.gmodel
+  const url = (relay ? relay + '/gemini' : 'https://generativelanguage.googleapis.com/v1beta') + `/models/${encodeURIComponent(model)}:generateContent`
+  const headers = { 'content-type': 'application/json' }
+  if (relay) { if (LV.code) headers['x-wayline-relais'] = LV.code } else headers['x-goog-api-key'] = LV.gkey
+  // Toujours avec la recherche Google, même pour « Tester » : on vérifie ainsi que la clé y a droit.
+  const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }
+  let r
+  try { r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) }) } catch (e) { throw new Error('Connexion à l\'IA impossible (réseau ?)') }
+  const d = await r.json().catch(() => ({})), msg = (d.error && d.error.message) || ''
+  if (r.status === 400 && /API key/i.test(msg)) throw new Error('Clé Gemini refusée')
+  if (r.status === 401 || r.status === 403) throw new Error((relay ? 'Relais refusé' : 'Clé Gemini refusée') + (msg ? ' : ' + msg : ''))
+  if (r.status === 429) throw new Error(/billing|free tier|FreeTier/i.test(msg) ? 'La recherche Google demande d\'activer la facturation sur la clé Gemini (5 000 recherches gratuites par mois ensuite).' : 'Trop de recherches d\'un coup : réessayez dans une minute.')
+  if (r.status >= 500) throw new Error('Service de recherche momentanément indisponible.')
+  if (!r.ok) throw new Error(msg || 'Erreur ' + r.status)
+  const c = (d.candidates || [])[0] || {}, u = d.usageMetadata || {}
+  record(task, model, u.promptTokenCount || 0, (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), 0, 'gemini')
+  if (c.finishReason === 'SAFETY' || c.finishReason === 'PROHIBITED_CONTENT') throw new Error('La recherche a été refusée.')
+  const txt = ((c.content && c.content.parts) || []).filter((p) => p.text && !p.thought).map((p) => p.text).join('')
+  return parseJson(txt)
+}
+
+/* ---------- Claude avec recherche web ---------- */
+async function claudeCall(task, system, prompt) {
   const relay = LV.relay, url = relay ? relay + '/anthropic/v1/messages' : 'https://api.anthropic.com/v1/messages'
   const headers = { 'content-type': 'application/json', 'anthropic-version': '2026-10-21' }
   if (relay) { if (LV.code) headers['x-wayline-relais'] = LV.code } else { headers['x-api-key'] = LV.key; headers['anthropic-dangerous-direct-browser-access'] = 'true' }
@@ -50,12 +83,12 @@ async function claudeWeb(task, system, prompt) {
     const u = d.usage || {}
     inTok += (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0); outTok += u.output_tokens || 0
     web += (u.server_tool_use && u.server_tool_use.web_search_requests) || 0
-    if (d.stop_reason === 'refusal') { record(task, inTok, outTok, web); throw new Error('La recherche a été refusée.') }
+    if (d.stop_reason === 'refusal') { record(task, LV.model, inTok, outTok, web, 'claude'); throw new Error('La recherche a été refusée.') }
     txt = (d.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('')
     if (d.stop_reason !== 'pause_turn') break
     body.messages = [...body.messages, { role: 'assistant', content: d.content }] // recherche longue : on la laisse finir
   }
-  record(task, inTok, outTok, web)
+  record(task, LV.model, inTok, outTok, web, 'claude')
   return parseJson(txt)
 }
 function parseJson(txt) {
@@ -64,10 +97,10 @@ function parseJson(txt) {
   if (a < 0 || b < a) throw new Error('Réponse de recherche illisible.')
   return JSON.parse(s.slice(a, b + 1))
 }
-function record(task, i, o, w) {
-  const p = LV.PRICE.find(([re]) => re.test(LV.model)) || LV.PRICE[2]
+function record(task, model, i, o, w, prov) {
+  const p = LV.PRICE.find(([re]) => re.test(model)) || LV.PRICE[2]
   const u = LS.json(LVK.use) || { n: 0, eur: 0, since: new Date().toISOString() }
-  u.n++; u.eur += ((i * p[1] + o * p[2]) / 1e6 + w * LV.WEB) * LV.USD_EUR
+  u.n++; u.eur += ((i * p[1] + o * p[2]) / 1e6 + w * LV.WEB[prov]) * LV.USD_EUR
   LS.set(LVK.use, JSON.stringify(u))
 }
 
@@ -216,28 +249,35 @@ function liveStayHtml(t, i) {
 }
 function liveOffer(x) { return x && x.real && x.url ? { p: x.source || 'Voir l\'offre', url: x.url } : null }
 function liveSettingsHtml() {
-  const u = LS.json(LVK.use)
+  const u = LS.json(LVK.use), gem = LV.provider === 'gemini'
+  const keyBox = gem
+    ? `<label class="field"><span>Clé API Gemini</span><input id="lv-gkey" data-live="gkey" type="password" value="" placeholder="${LV.gkey ? 'enregistrée sur cet appareil' : 'AIza…'}" autocomplete="off"></label>
+      <p class="hint">À créer sur aistudio.google.com › Get API key. Activez la facturation (Google Cloud › Billing) : la recherche Google n'est pas ouverte à l'offre sans facturation, et les 5 000 premières recherches du mois restent gratuites. Avec la facturation, Google n'utilise pas vos données pour améliorer ses produits. Fixez un budget d'alerte.</p>`
+    : `<label class="field"><span>Clé API Claude</span><input id="lv-key" data-live="key" type="password" value="" placeholder="${LV.key ? 'enregistrée sur cet appareil' : 'sk-ant-…'}" autocomplete="off"></label>
+      <p class="hint">À créer sur console.anthropic.com › API Keys, avec un plafond de dépenses mensuel. L'abonnement Claude Pro ne couvre pas cet usage.</p>`
+  const models = gem ? LV.GMODELS : LV.MODELS
   return `<section id="lv-set"><h2>Recherches réelles <span class="beta">bêta</span></h2>
-    <p class="hint">Wayline cherche lui-même les vrais trains, vols, cars et logements disponibles, avec prix, horaires et liens de réservation, puis vous propose les meilleurs. Les recherches passent par Claude (Anthropic) avec recherche sur le web, comme l'IA de ScaniBook.</p>
+    <p class="hint">Wayline cherche lui-même les vrais trains, vols, cars et logements disponibles, avec prix, horaires et liens de réservation, puis vous propose les meilleurs. Comme l'IA de ScaniBook.</p>
+    <h3>Fournisseur</h3>
+    <div class="seg"><button class="${gem ? 'on' : ''}" data-act="live-prov" data-v="gemini"><b>Google Gemini</b><small>bêta, ~0,5 centime</small></button><button class="${gem ? '' : 'on'}" data-act="live-prov" data-v="claude"><b>Claude</b><small>définitif, ~2 à 3 centimes</small></button></div>
     <label class="field"><span>Serveur relais (recommandé pour les bêta-testeurs)</span><input id="lv-relay" data-live="relay" value="${esc(LV.relay)}" placeholder="https://wayline-ia.mon-compte.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label class="field"><span>Code d'accès au relais</span><input id="lv-code" data-live="code" type="password" value="" placeholder="${LV.code ? 'enregistré sur cet appareil' : 'facultatif'}" autocomplete="off"></label>
-    <details class="cl-how"><summary>Ou : votre propre clé Claude sur cet appareil</summary>
-      <label class="field"><span>Clé API Claude</span><input id="lv-key" data-live="key" type="password" value="" placeholder="${LV.key ? 'enregistrée sur cet appareil' : 'sk-ant-…'}" autocomplete="off"></label>
-      <p class="hint">À créer sur console.anthropic.com › API Keys, avec un plafond de dépenses mensuel. La clé ne quitte l'appareil que vers Anthropic.</p></details>
-    <label class="field"><span>Modèle</span><select id="lv-model" data-live="model">${LV.MODELS.map(([v, l]) => `<option value="${v}" ${LV.model === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    <details class="cl-how" ${LV.relay ? '' : 'open'}><summary>Ou : votre propre clé ${gem ? 'Gemini' : 'Claude'} sur cet appareil</summary>${keyBox}</details>
+    <label class="field"><span>Modèle</span><select id="lv-model" data-live="model">${models.map(([v, l]) => `<option value="${v}" ${curModel() === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" id="lv-auto" data-live="auto" ${LV.auto ? 'checked' : ''}> Chercher automatiquement les vraies offres à la création d'un voyage</label>
-    <div class="row-btns"><button class="btn primary" data-act="live-test">Tester</button>${LV.key || LV.code ? '<button class="btn sm" data-act="live-forget">Oublier la clé et le code</button>' : ''}</div>
+    <div class="row-btns"><button class="btn primary" data-act="live-test">Tester</button>${LV.key || LV.gkey || LV.code ? '<button class="btn sm" data-act="live-forget">Oublier les clés et le code</button>' : ''}</div>
     <p class="hint" id="lv-msg" aria-live="polite">${esc(LV.msg)}</p>
-    <p class="hint">${liveReady() ? `État : <b>activées</b> (${LV.relay ? 'serveur relais' : 'clé sur cet appareil'}).` : 'État : <b>désactivées</b> (prix et horaires estimés).'}${u ? ` Consommation depuis le ${new Date(u.since).toLocaleDateString('fr-FR')} : ${u.n} recherche${u.n > 1 ? 's' : ''}, environ ${u.eur.toFixed(2).replace('.', ',')} €.` : ''}</p>
+    <p class="hint">${liveReady() ? `État : <b>activées</b> (${gem ? 'Gemini' : 'Claude'}, ${LV.relay ? 'serveur relais' : 'clé sur cet appareil'}).` : 'État : <b>désactivées</b> (prix et horaires estimés).'}${u ? ` Consommation depuis le ${new Date(u.since).toLocaleDateString('fr-FR')} : ${u.n} recherche${u.n > 1 ? 's' : ''}, environ ${u.eur.toFixed(2).replace('.', ',')} €.` : ''}</p>
   </section>`
 }
 function liveSave() {
   const v = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : null }
-  const relay = v('lv-relay'), code = v('lv-code'), key = v('lv-key'), model = v('lv-model'), auto = document.getElementById('lv-auto')
+  const relay = v('lv-relay'), code = v('lv-code'), key = v('lv-key'), gkey = v('lv-gkey'), model = v('lv-model'), auto = document.getElementById('lv-auto')
   if (relay != null) { if (relay && !/^https:\/\//i.test(relay)) { LV.msg = 'L\'adresse du relais doit commencer par https://'; } else LS.set(LVK.relay, relay) }
   if (code) LS.set(LVK.code, code)
   if (key) LS.set(LVK.key, key)
-  if (model) LS.set(LVK.model, model)
+  if (gkey) LS.set(LVK.gkey, gkey)
+  if (model) LS.set(LV.provider === 'claude' ? LVK.model : LVK.gmodel, model)
   if (auto) LS.set(LVK.auto, auto.checked ? '1' : '0')
 }
 // Pas de nouveau rendu ici : l'événement « change » arrive aussi pendant un rendu (champ qui perd le focus).
@@ -251,12 +291,13 @@ Object.assign(ACTIONS, {
   'live-pick-stay': (el) => { const t = trip(), st = t.stops[Number(el.dataset.i)], o = st.real && st.real.opts[Number(el.dataset.n)]; if (!o) return; st.stay = Object.assign({}, o); commitTrip(t); toast('Logement réel choisi.') },
   'live-test': async () => {
     liveSave()
-    if (!liveReady()) { LV.msg = 'Renseignez un serveur relais ou une clé Claude.'; return render() }
+    if (!liveReady()) { LV.msg = 'Renseignez un serveur relais ou une clé.'; return render() }
     LV.msg = 'Test en cours…'; render()
-    try { const r = await claudeWeb('test', 'Réponds uniquement par du JSON valide.', 'Réponds {"ok":true} sans faire de recherche.'); LV.msg = r && r.ok ? '✔ Recherches réelles opérationnelles.' : '⚠ Réponse inattendue.' } catch (e) { LV.msg = '⚠ ' + e.message }
+    try { const r = await claudeWeb('test', 'Réponds uniquement par du JSON valide.', 'Réponds {"ok":true} sans faire de recherche.'); LV.msg = r && r.ok ? `✔ Recherches réelles opérationnelles (${LV.provider === 'claude' ? 'Claude' : 'Gemini'}).` : '⚠ Réponse inattendue.' } catch (e) { LV.msg = '⚠ ' + e.message }
     render()
   },
-  'live-forget': () => { if (!confirmInline('live-forget')) return; [LVK.key, LVK.code].forEach(LS.del); LV.msg = 'Clé et code effacés de cet appareil.'; render() },
+  'live-forget': () => { if (!confirmInline('live-forget')) return; [LVK.key, LVK.gkey, LVK.code].forEach(LS.del); LV.msg = 'Clés et code effacés de cet appareil.'; render() },
+  'live-prov': (el) => { liveSave(); LS.set(LVK.provider, el.dataset.v); LV.msg = ''; render() },
 })
 
 /* Après la création d'un voyage : recherche automatique des vraies offres */
