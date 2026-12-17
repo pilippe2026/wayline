@@ -44,11 +44,12 @@ function fakeClaude(route) {
     await page.waitForFunction(() => /opérationnelles/.test(document.getElementById('lv-msg')?.textContent || ''))
     const c0 = calls[0]
     check(c0.h['x-api-key'] === 'sk-ant-TEST' && c0.h['anthropic-dangerous-direct-browser-access'] === 'true', 'clé envoyée seulement à Anthropic, accès navigateur déclaré')
-    check(c0.body.model === 'claude-opus-5-5' && c0.body.tools.some((t) => t.type === 'web_search_20260318'), 'modèle et outil de recherche web')
+    check(c0.body.model === 'claude-haiku-5-5' && c0.body.tools.some((t) => t.type === 'web_search_20260318'), '« Tester » : modèle éco (Haiku) et outil de recherche web')
     await page.evaluate(() => { R.view = 'trip'; R.tripId = S.trips[0].id; render() })
     await page.click('[data-act="live-trip"]')
     await page.waitForFunction(() => !document.querySelector('.live-b .spin') && S.trips[0].legs.filter((l) => l.real).length >= 1, null, { timeout: 15000 })
     await page.waitForFunction(() => !Object.keys(LV.busy).length, null, { timeout: 15000 })
+    check(calls.slice(1).every((c) => c.body.model === 'claude-opus-5-5'), 'recherches demandées : modèle principal (Opus 5.5)')
     const t = await page.evaluate(() => S.trips[0])
     const leg = t.legs.find((l) => l.from === 'rome' && l.to === 'florence') || t.legs[1]
     check(leg.opt.real && leg.opt.label.includes('Frecciarossa') && leg.opt.price === 118 && leg.opt.dep === 555, 'trajet Rome → Florence remplacé par le vrai Frecciarossa 9h15, 118 €')
