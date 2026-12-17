@@ -1,4 +1,4 @@
-WAYLINE V1.5 (BÊTA) – Votre voyage multidestinations, sans conflit.
+WAYLINE V1.6 (BÊTA) – Votre voyage multidestinations, sans conflit.
 ===================================================================
 
 Wayline assemble logements et trajets d'un voyage en plusieurs étapes, vérifie que
@@ -13,7 +13,7 @@ disponibles, avec prix, horaires et lien direct, et propose les meilleurs.
 (comme ScaniBook), Claude ensuite (un seul réglage). Serveur relais ou clé.
 Tant qu'un élément n'a pas été cherché, il est marqué « Estimation ».
 Confirmez toujours le prix sur le site du vendeur avant de payer. Les liens vers les offres ouvrent en revanche une vraie recherche, préremplie
-avec villes, dates et voyageurs (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps).
+avec villes, dates et voyageurs (Skyscanner, BlaBlaCar, Booking.com, Airbnb, Rome2Rio, Google Maps).
 
 CE DOSSIER EST L'APPLICATION COMPLÈTE
 Rien à installer, aucune commande à taper. Trois façons de l'ouvrir :
@@ -42,4 +42,4 @@ Sans synchronisation : Réglages > Mes données > « Enregistrer une sauvegarde 
 puis sur l'autre appareil « Ouvrir une sauvegarde… ».
 
 NOUVEAUTÉS
-Voir NOUVEAUTES_V1.5.txt (et les fichiers NOUVEAUTES des versions précédentes).
+Voir NOUVEAUTES_V1.6.txt (et les fichiers NOUVEAUTES des versions précédentes).

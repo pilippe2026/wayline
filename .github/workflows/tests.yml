@@ -25,3 +25,5 @@ jobs:
         run: node tests/test_v14.js
       - name: Recherches réelles avec Gemini (API simulée)
         run: node tests/test_v15.js
+      - name: Liens préremplis et fiabilité des sites
+        run: node tests/test_v16.js
