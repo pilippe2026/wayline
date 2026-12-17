@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '1.3'
+const VERSION = '1.4'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -172,7 +172,7 @@ function viewHome() {
       <h2>Mes voyages</h2>
       ${trips.length ? trips.map(tripCard).join('') : `<div class="empty-card"><p>Aucun voyage pour l'instant. Décrivez-en un ci-dessus, ou ouvrez l'exemple pour voir la frise et le moteur de cohérence en action.</p><button class="btn" data-act="demo">Ouvrir le voyage exemple (Italie en famille)</button></div>`}
     </section>
-    <p class="foot-note">${ICON.info} Version bêta : prix, horaires et logements sont des estimations, à vérifier sur le site du vendeur avant de réserver. ${typeof cloudOn === 'function' && cloudOn() ? 'Vos voyages sont synchronisés avec votre dépôt GitHub privé.' : 'Vos voyages restent sur cet appareil (synchronisation possible dans Réglages).'}</p>
+    <p class="foot-note">${ICON.info} ${typeof liveReady === 'function' && liveReady() ? 'Wayline cherche les vraies offres (horaires, prix, logements disponibles) : confirmez toujours sur le site du vendeur avant de payer.' : 'Activez les recherches réelles (Réglages) pour remplacer les estimations par de vraies offres.'} ${typeof cloudOn === 'function' && cloudOn() ? 'Vos voyages sont synchronisés avec votre dépôt GitHub privé.' : 'Vos voyages restent sur cet appareil (synchronisation possible dans Réglages).'}</p>
   </main>`
 }
 function hhPills(hh) {
@@ -215,6 +215,7 @@ function viewTrip() {
       </div>
     </div>
     <nav class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${R.tab === k}" class="${R.tab === k ? 'on' : ''}" data-act="tab" data-k="${k}">${l}${k === 'frise' && w !== 'ok' ? `<i class="dot ${w}"></i>` : ''}</button>`).join('')}</nav>
+    ${typeof liveBanner === 'function' ? liveBanner(t) : ''}
     <section class="t-body">${body}</section>
   </main>`
 }
@@ -312,7 +313,7 @@ function offersList(t, hh) {
   t.stops.forEach((st, i) => { if (st.stay) rows.push({ d: st.stay.from, ic: ICON.bed, t: `${st.stay.name}, ${CITIES[st.city].n}`, s: `${fmtShort(st.stay.from)} → ${fmtShort(addDays(st.stay.from, st.stay.nights))} · ${st.stay.nights} nuit${st.stay.nights > 1 ? 's' : ''}`, price: st.stay.total, o: offers(t, hh, 'stay', i), b: st.stay.booked }) })
   rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.ic === ICON.bed ? 1 : -1))
   return `<ul class="offers">${rows.map((r) => `<li><div class="of-h">${r.ic}<div><b>${esc(r.t)}</b><small>${esc(r.s)}</small></div><span>${r.b ? ICON.lock : euro(r.price)}</span></div><div class="of-a">${offerBtns(r.o)}</div></li>`).join('')}</ul>
-    <p class="hint">Les liens ouvrent la vraie recherche, préremplie avec vos villes, dates et voyageurs. Les prix affichés ici sont des estimations.</p>`
+    <p class="hint">Pour une offre réelle, le premier lien ouvre directement la page de l'offre. Sinon, les liens ouvrent la recherche, préremplie avec vos villes, dates et voyageurs.</p>`
 }
 
 /* ---------- Sécuriser (panier) ---------- */
@@ -338,6 +339,11 @@ function cartItems(t, hh) {
 }
 // Liens vers les offres réelles, préremplis avec villes, dates et voyageurs du foyer.
 function offers(t, hh, kind, i) {
+  const item = kind === 'stay' ? t.stops[i].stay : t.legs[i].opt, real = typeof liveOffer === 'function' ? liveOffer(item) : null
+  const list = offers0(t, hh, kind, i)
+  return real ? [real, ...list.filter((x) => x.url !== real.url)] : list
+}
+function offers0(t, hh, kind, i) {
   const enc = encodeURIComponent, c = hhCounts(hh)
   if (kind === 'stay') {
     const s = t.stops[i].stay, city = CITIES[s.city].n, out = addDays(s.from, s.nights)
@@ -366,7 +372,7 @@ function tabCart(t, hh) {
       <div class="ci-b">
         <div class="ci-t"><b>${esc(x.title)}</b><span>${euro(x.price)}</span></div>
         <small>${esc(x.sub)}</small>
-        <div class="tags">${x.canc ? '<span class="tag ok">Annulable</span>' : '<span class="tag">Non annulable</span>'}${x.hint ? `<span class="tag soft">${esc(x.hint)}</span>` : ''}</div>
+        <div class="tags">${typeof realTag === 'function' && !x.booked ? realTag(x.kind === 'stay' ? t.stops[x.i].stay : t.legs[x.i].opt) : ''}${x.canc ? '<span class="tag ok">Annulable</span>' : '<span class="tag">Non annulable</span>'}${x.hint ? `<span class="tag soft">${esc(x.hint)}</span>` : ''}</div>
         <div class="ci-a">
           ${offerBtns(x.offers)}
           <button class="btn sm ${x.booked ? '' : 'primary'}" data-act="book" data-kind="${x.kind}" data-i="${x.i}">${x.booked ? 'Annuler le marquage' : 'J\'ai réservé'}</button>
@@ -422,6 +428,7 @@ function viewSettings() {
       <h3>Transports acceptés</h3><div class="modes">${Object.keys(MODES).map((m) => `<button class="mode-tg ${p.modes[m] ? 'on' : ''}" data-act="mode" data-m="${m}">${modeIcon(m)}<span>${MODES[m].label}</span></button>`).join('')}</div>
       <label class="field"><span>Ville de départ habituelle</span><select data-change="home-city">${cityOptions(S.homeCity)}</select></label>
     </section>
+    ${typeof liveSettingsHtml === 'function' ? liveSettingsHtml() : ''}
     ${typeof cloudSettingsHtml === 'function' ? cloudSettingsHtml() : ''}
     <section><h2>Mes données</h2>
       <p class="hint">Tout reste sur cet appareil. Pour retrouver vos voyages ailleurs : activez la synchronisation ci-dessus, ou enregistrez une sauvegarde et ouvrez-la sur l'autre appareil.</p>
@@ -429,8 +436,8 @@ function viewSettings() {
       <button class="link danger" data-act="reset">Tout effacer et recommencer</button>
     </section>
     ${typeof privacyHtml === 'function' ? privacyHtml() : ''}
-    <section><h2>À propos</h2><p class="hint">Wayline V${VERSION}, version bêta, fournie « en l'état », sans garantie. Les prix, horaires, gares et logements affichés sont des <b>estimations</b> calculées à partir des distances réelles entre villes : ce ne sont pas des offres. Vérifiez toujours le prix et les conditions sur le site du vendeur avant de réserver. Les liens vers les offres (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps) ouvrent une vraie recherche, préremplie avec vos villes, dates et voyageurs.</p>
-      <p class="hint">Sources : recherche de villes <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (données GeoNames, licence CC BY 4.0). Polices Atkinson Hyperlegible et Bricolage Grotesque (SIL Open Font License 1.1), hébergées avec l'application. © 2026 Wayline. Tous droits réservés.</p></section>
+    <section><h2>À propos</h2><p class="hint">Wayline V${VERSION}, version bêta, fournie « en l'état », sans garantie. Avec les recherches réelles, Wayline trouve sur le web les vrais horaires, prix et logements disponibles et indique leur source ; les prix bougent, confirmez toujours sur le site du vendeur avant de payer. Un élément marqué « Estimation » n'a pas encore été cherché : il est calculé à partir des distances et n'est pas une offre. Les liens vers les offres (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps) ouvrent une vraie recherche, préremplie avec vos villes, dates et voyageurs.</p>
+      <p class="hint">Sources : recherches réelles par Claude (Anthropic) avec recherche web, sur les sites des transporteurs et des plateformes indiqués pour chaque offre ; recherche de villes <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (données GeoNames, licence CC BY 4.0). Polices Atkinson Hyperlegible et Bricolage Grotesque (SIL Open Font License 1.1), hébergées avec l'application. © 2026 Wayline. Tous droits réservés.</p></section>
   </main>`
 }
 function cityOptions(sel) { return Object.entries(CITIES).sort((a, b) => a[1].n.localeCompare(b[1].n)).map(([k, c]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(c.n)}</option>`).join('') }
@@ -458,18 +465,21 @@ function viewSheet() {
     body = `<p><b>${esc(TIERS[s.tier].long)}</b> · quartier ${esc(s.q)}, ${esc(CITIES[st.city].n)}</p>
       <div class="facts"><div><small>Arrivée</small><b>${fmtDay(s.from)}</b><small>${s.checkin} – ${s.until === '24:00' ? '24 h/24' : s.until}</small></div><div><small>Départ</small><b>${fmtDay(addDays(s.from, s.nights))}</b><small>avant ${s.checkout}</small></div><div><small>Prix</small><b>${euro(s.total)}</b><small>${euro(s.priceNight)}/nuit${s.units > 1 ? ' · ' + s.units + ' unités' : ''}</small></div></div>
       <div class="row-btns">${offerBtns(offers(t, hh, 'stay', sh.i), '')}</div>
-      <p class="hint">${esc(TIERS[s.tier].perks)} · ${s.cancellable ? 'annulation gratuite jusqu\'à 48 h avant' : 'non annulable'}.</p>
+      ${typeof liveStayHtml === 'function' ? liveStayHtml(t, sh.i) : ''}
+      <p class="hint">${s.real ? esc([s.kind, s.rating, s.note].filter(Boolean).join(' · ')) : esc(TIERS[s.tier].perks)} · ${s.cancellable ? 'annulation gratuite jusqu\'à 48 h avant' : 'non annulable'}.</p>
       <div class="row-btns"><button class="btn ${s.booked ? '' : 'primary'}" data-act="book" data-kind="stay" data-i="${sh.i}">${s.booked ? ICON.lock + ' Réservé (annuler le marquage)' : 'J\'ai réservé ce logement'}</button><button class="btn" data-act="sheet" data-s="stop" data-i="${sh.i}">Changer de formule</button></div>`
   } else if (sh.s === 'leg') {
     const l = t.legs[sh.i], o = l.opt, exp = legExpectedDate(t, sh.i)
     title = `${CITIES[l.from].n} → ${CITIES[l.to].n}`
     const opts = legOptions(l.from, l.to, exp, hh).sort((a, b) => a.dep - b.dep)
     body = `<p class="hint">${fmtDayLong(exp)} · ${l.booked ? ICON.lock + ' billet réservé, ' + (o.cancellable ? 'échangeable' : 'non échangeable') : 'choisissez votre départ'}</p>
+      ${typeof liveLegHtml === 'function' ? liveLegHtml(t, sh.i) : ''}
+      <details class="est" ${o && !o.real ? 'open' : ''}><summary>Estimations (en attendant les vraies offres)</summary>
       <div class="opts">${opts.map((x) => `<button class="opt ${o && x.key === o.key ? 'on' : ''} ${S.prefs.modes[x.mode] ? '' : 'off'}" data-act="pick-leg" data-i="${sh.i}" data-key="${x.key}" ${l.booked ? 'disabled' : ''}>
         <div class="om">${modeIcon(x.mode)}</div>
         <div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''} (${x.conn} min)` : ' · direct'}${x.cancellable ? ' · échangeable' : ''}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}</small></div>
         <span>${euro(x.price)}</span></button>`).join('')}</div>
-      <p class="hint">Prix pour ${esc(hhLabel(hh))}, tarifs enfants appliqués. Les modes que vous n'acceptez pas sont grisés.</p>
+      <p class="hint">Estimations pour ${esc(hhLabel(hh))}, calculées à partir des distances : ce ne sont pas des offres. Les modes que vous n'acceptez pas sont grisés.</p></details>
       ${o ? `<h3>Voir les offres</h3><div class="row-btns">${offerBtns(offers(t, hh, 'leg', sh.i), '')}</div>` : ''}
       ${o ? `<button class="btn ${l.booked ? '' : 'primary'} wide" data-act="book" data-kind="leg" data-i="${sh.i}">${l.booked ? 'Annuler le marquage « réservé »' : 'J\'ai réservé ce trajet'}</button>` : ''}`
   } else if (sh.s === 'addstop') {

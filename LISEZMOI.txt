@@ -1,4 +1,4 @@
-WAYLINE V1.3 (BÊTA) – Votre voyage multidestinations, sans conflit.
+WAYLINE V1.4 (BÊTA) – Votre voyage multidestinations, sans conflit.
 ===================================================================
 
 Wayline assemble logements et trajets d'un voyage en plusieurs étapes, vérifie que
@@ -6,10 +6,12 @@ tout s'enchaîne (dates, horaires, accueil, correspondances, enfants) et propose
 trois scénarios complets pour décider vite. Toutes les destinations du monde :
 286 villes intégrées (hors ligne) et recherche en ligne de toutes les autres.
 
-VERSION BÊTA : PRIX ESTIMÉS
-Les prix, horaires, gares et logements affichés sont des ESTIMATIONS calculées à
-partir des distances réelles entre villes. Vérifiez toujours sur le site du vendeur
-avant de réserver. Les liens vers les offres ouvrent en revanche une vraie recherche, préremplie
+VERSION BÊTA : VRAIES OFFRES (NOUVEAU EN V1.4)
+Wayline cherche lui-même sur le web les vrais trains, vols, cars et logements
+disponibles, avec prix, horaires et lien direct, et propose les meilleurs.
+À activer dans Réglages > « Recherches réelles » (serveur relais ou clé Claude).
+Tant qu'un élément n'a pas été cherché, il est marqué « Estimation ».
+Confirmez toujours le prix sur le site du vendeur avant de payer. Les liens vers les offres ouvrent en revanche une vraie recherche, préremplie
 avec villes, dates et voyageurs (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps).
 
 CE DOSSIER EST L'APPLICATION COMPLÈTE
@@ -39,4 +41,4 @@ Sans synchronisation : Réglages > Mes données > « Enregistrer une sauvegarde 
 puis sur l'autre appareil « Ouvrir une sauvegarde… ».
 
 NOUVEAUTÉS
-Voir NOUVEAUTES_V1.3.txt (et les fichiers NOUVEAUTES des versions précédentes).
+Voir NOUVEAUTES_V1.4.txt (et les fichiers NOUVEAUTES des versions précédentes).

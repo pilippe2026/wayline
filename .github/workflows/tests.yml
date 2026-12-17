@@ -21,3 +21,5 @@ jobs:
         run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium
       - name: Bêta connectée (deux appareils simulés)
         run: node tests/test_v13.js
+      - name: Recherches réelles (API Claude simulée)
+        run: node tests/test_v14.js

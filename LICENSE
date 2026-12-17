@@ -5,7 +5,7 @@ Cela ne donne aucun droit de copier, modifier, redistribuer ou réutiliser le co
 les textes, les images, le logo ou le nom WAYLINE, sauf accord écrit de l'auteur.
 L'application peut être utilisée telle quelle, pour un usage personnel, depuis son
 adresse de publication. Version bêta, fournie « en l'état », sans garantie.
-Les prix, horaires et logements affichés sont des estimations, pas des offres.
+Les offres trouvées par les recherches réelles sont à confirmer sur le site du vendeur.
 
 All rights reserved. This repository is public only so that the app can be served by
 GitHub Pages. No permission is granted to copy, modify, redistribute or reuse the code,
@@ -16,4 +16,5 @@ Composants tiers (third-party components), sous leur propre licence :
   SIL Open Font License 1.1 (texte complet : assets/fonts/OFL-AtkinsonHyperlegible.txt).
 - assets/fonts/bricolage-*.woff2 : police Bricolage Grotesque, SIL Open Font License 1.1
   (texte complet : assets/fonts/OFL-BricolageGrotesque.txt).
+- Recherches réelles : Claude (Anthropic), avec recherche web ; chaque offre indique sa source.
 - Recherche de villes : Open-Meteo Geocoding API (données GeoNames, CC BY 4.0).

@@ -57,7 +57,7 @@ const idle = (page) => page.waitForFunction(() => !CL.busy && !CL.dirty, null, {
     const A = await device(browser, 'A')
     check(await A.evaluate(() => VERSION) >= '1.3', 'VERSION >= 1.3')
     await act(A, 'ob-next'); await act(A, 'ob-done')
-    check(/V1\.3 · bêta/.test(await A.textContent('.beta')), 'mention « bêta » dans l’en-tête')
+    check(/V\d+\.\d+ · bêta/.test(await A.textContent('.beta')), 'mention « bêta » dans l’en-tête')
     check(!(await A.$('#cl-pill')), 'pas de pastille nuage tant que la synchro n’est pas configurée')
     await act(A, 'demo')
     await act(A, 'home'); await act(A, 'go-settings')
