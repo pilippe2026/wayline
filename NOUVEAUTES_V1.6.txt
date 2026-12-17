@@ -1,0 +1,40 @@
+WAYLINE V1.6 – DES LIENS QUI OUVRENT VRAIMENT VOTRE RECHERCHE, ET PLUS DE SOURCES
+Base : WAYLINE V1.5.
+
+1. LES LIENS MÈNENT À LA RECHERCHE, PAS À LA PAGE D'ACCUEIL
+   Google Vols n'accepte plus les recherches transmises par lien : le bouton
+   ouvrait une page vide. Il est remplacé. Chaque lien ouvre maintenant la page
+   de résultats, avec le trajet, la date et les voyageurs déjà remplis (vérifié
+   le 17 décembre 2026) :
+   - Vols : Skyscanner (compare les compagnies et les agences, prix en euros,
+     enfants avec leur âge).
+   - Trains, cars et covoiturage : BlaBlaCar (SNCF, OUIGO, Trenitalia, TER,
+     FlixBus, BlaBlaCar Bus et covoiturage, avec les prix du jour), en Europe.
+   - Logements : Booking.com et Airbnb (dates, adultes, âges des enfants).
+   - Rome2Rio pour comparer toutes les façons de faire le trajet, Google Maps
+     pour la voiture.
+   Trainline est retiré : son lien ne pouvait pas porter la date ni les
+   voyageurs.
+   Quand la recherche par IA renvoie la page d'accueil d'un site au lieu de
+   l'offre, Wayline la remplace par le lien prérempli du même site, ou ne
+   l'affiche pas.
+
+2. LES MEILLEURS TARIFS, EN TENANT COMPTE DE LA FIABILITÉ DU SITE
+   Chaque offre trouvée porte une étiquette :
+   - « Site officiel » : le transporteur ou l'hôtel lui-même ;
+   - « Site fiable » : grande plateforme reconnue (Booking.com, Airbnb,
+     Skyscanner, BlaBlaCar, Trainline…) ;
+   - « Site non vérifié » : site que Wayline ne connaît pas ;
+   - « Prudence » : agence en ligne souvent critiquée (frais ajoutés,
+     remboursements difficiles, correspondances non garanties), par exemple
+     Kiwi.com, eDreams, Opodo, GoVoyages.
+   L'IA cherche d'abord sur les sites officiels et les grandes plateformes.
+   Avec la priorité « Prix », les offres sont classées par prix, mais une offre
+   « Prudence » doit être plus de 15 % moins chère pour passer devant une offre
+   officielle ou fiable (10 % pour un site non vérifié). Quelle que soit la
+   priorité, l'offre la moins chère parmi les sites officiels et fiables porte
+   l'étiquette « Meilleur prix fiable ».
+
+3. TESTS
+   tests/test_v16.js vérifie les liens préremplis, le remplacement des pages
+   d'accueil, les étiquettes de fiabilité et le classement.

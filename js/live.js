@@ -197,8 +197,10 @@ Tu cherches sur le web de VRAIES offres actuelles (horaires, prix, disponibilit�
 Règles :
 - N'invente jamais un horaire, un prix ou un lien. Si une information n'est pas trouvée, mets null.
 - Les prix sont le total pour TOUT le groupe décrit, en euros (convertis si besoin et indique la devise d'origine dans "note").
-- "url" est la page où l'on peut vérifier et réserver cette offre (la plus précise possible).
-- "source" est le nom du site où tu as trouvé l'information.
+- Cherche d'abord sur les sites officiels des transporteurs et des hôtels, puis sur les grandes plateformes reconnues (Booking.com, Airbnb, Trainline, Skyscanner, BlaBlaCar…). Évite les agences en ligne peu fiables (frais cachés, remboursements difficiles, correspondances non garanties) et ne propose jamais un site inconnu sans le signaler dans "note".
+- À service égal, préfère le tarif le plus bas.
+- "url" est la page de résultats ou de l'offre elle-même, avec le trajet ou la ville, les dates et les voyageurs déjà remplis. Jamais la page d'accueil d'un site. Si tu n'as pas ce lien, mets null.
+- "source" est le nom du site où l'on réserve.
 - Range les offres de la plus recommandée à la moins recommandée pour ce groupe et ces préférences, et explique en une phrase le choix de la première dans "why".
 - Réponds uniquement par un objet JSON valide, sans texte autour.`
 const PREF_TXT = { prix: 'le prix le plus bas', temps: 'le temps de trajet le plus court', confort: 'le confort et la simplicité' }
@@ -213,8 +215,8 @@ function legPrompt(t, i, hh) {
 Voyageurs : ${groupTxt(hh)}.
 Transports acceptés : ${modes.join(', ')}. Priorité : ${PREF_TXT[S.prefs.priority] || 'le confort'}.
 Trouve jusqu'à 5 vraies offres pour ce jour (trains, vols, cars selon ce qui existe vraiment), avec horaires de départ et d'arrivée en heure locale.
-Format :
-{"offers":[{"mode":"train|avion|bus|voiture","operator":"","name":"ex. TGV INOUI 6201 ou vol AF1234","dep":"HH:MM","arr":"HH:MM","arrDayOffset":0,"durationMin":0,"changes":0,"depStation":"","arrStation":"","price":0,"cancellable":true,"url":"","source":"","note":""}],"why":""}`
+Format ("iata" : codes IATA en minuscules de l'aéroport principal de départ et d'arrivée, null s'il n'y en a pas) :
+{"iata":{"from":"","to":""},"offers":[{"mode":"train|avion|bus|voiture","operator":"","name":"ex. TGV INOUI 6201 ou vol AF1234","dep":"HH:MM","arr":"HH:MM","arrDayOffset":0,"durationMin":0,"changes":0,"depStation":"","arrStation":"","price":0,"cancellable":true,"url":"","source":"","note":""}],"why":""}`
 }
 function stayPrompt(t, i, hh) {
   const st = t.stops[i], s = st.stay, C = CITIES[st.city], out = addDays(s.from, s.nights)
@@ -256,6 +258,16 @@ function toStay(o, st, hh) {
   })
 }
 
+// Fiabilité du site, lien qui mène à la recherche (et non à l'accueil), classement prix + fiabilité.
+function tidy(opts, links, priceOf) {
+  opts.forEach((o) => { o.url = fixUrl(o.url, links); o.trust = trustOf(o.url, o.source) })
+  const out = rankOffers(opts, priceOf, S.prefs.priority === 'prix')
+  const ok = out.filter((o) => TRUST_LV[o.trust].rank <= 1 && priceOf(o) > 0)
+  if (ok.length) { const best = ok.reduce((a, b) => (priceOf(b) < priceOf(a) ? b : a)); best.bestPrice = true }
+  return out
+}
+const bestTag = (x) => x.bestPrice ? '<span class="tag ok">Meilleur prix fiable</span>' : ''
+
 /* ---------- Recherches ---------- */
 function serial(fn) { const p = LV.queue.then(fn, fn); LV.queue = p.catch(() => {}); return p }
 async function searchLeg(tripId, i, apply, bg) {
@@ -264,7 +276,8 @@ async function searchLeg(tripId, i, apply, bg) {
   LV.busy[k] = true; refresh()
   try {
     const res = await claudeWeb(bg ? 'auto' : 'trajet', SYS, legPrompt(t, i, hh))
-    const opts = (res.offers || []).map((o, n) => toLegOpt(o, n, l)).filter(Boolean)
+    if (res.iata && typeof res.iata === 'object') l.iata = { from: iataOk(res.iata.from) ? String(res.iata.from).toLowerCase() : null, to: iataOk(res.iata.to) ? String(res.iata.to).toLowerCase() : null }
+    const opts = tidy((res.offers || []).map((o, n) => toLegOpt(o, n, l)).filter(Boolean), legLinks(t, hh, i), (o) => o.price)
     l.real = { date: l.date, at: new Date().toISOString(), opts, why: String(res.why || '') }
     if (apply && opts.length && !l.booked) { const okM = opts.filter((o) => S.prefs.modes[o.mode]); l.opt = (okM[0] || opts[0]) }
     if (!opts.length) toast(`Aucune offre trouvée pour ${CITIES[l.from].n} → ${CITIES[l.to].n}.`)
@@ -277,7 +290,7 @@ async function searchStay(tripId, i, apply, bg) {
   LV.busy[k] = true; refresh()
   try {
     const res = await claudeWeb(bg ? 'auto' : 'logement', SYS, stayPrompt(t, i, hh))
-    const opts = (res.offers || []).map((o) => toStay(o, st, hh)).filter(Boolean)
+    const opts = tidy((res.offers || []).map((o) => toStay(o, st, hh)).filter(Boolean), stayLinks(t, hh, i), (o) => o.total)
     st.real = { from: st.stay.from, nights: st.stay.nights, at: new Date().toISOString(), opts, why: String(res.why || '') }
     if (apply && opts.length && !st.stay.booked) st.stay = Object.assign({}, opts[0])
     if (!opts.length) toast(`Aucun logement trouvé à ${CITIES[st.city].n}.`)
@@ -304,7 +317,7 @@ async function searchTrip(tripId, bg) {
 function refresh() { if (!R.sheet || ['leg', 'stay', 'stop'].includes(R.sheet.s)) render() }
 
 /* ---------- Interface ---------- */
-const realTag = (x) => x && x.real ? `<span class="tag ok" title="${esc(x.source || '')}">Offre réelle · ${new Date(x.checked).toLocaleDateString('fr-FR')}</span>` : '<span class="tag warn">Estimation</span>'
+const realTag = (x) => x && x.real ? `<span class="tag ok" title="${esc(x.source || '')}">Offre réelle · ${new Date(x.checked).toLocaleDateString('fr-FR')}</span>${x.trust && x.trust !== 'officiel' && x.trust !== 'fiable' ? trustTag(x.trust) : ''}` : '<span class="tag warn">Estimation</span>'
 function liveBanner(t) {
   const p = pending(t), busy = LV.busy[t.id]
   if (busy) return `<div class="banner info live-b"><span class="spin"></span><div><b>Recherche des vraies offres…</b><small>Encore ${busy} élément${busy > 1 ? 's' : ''} à chercher. Vous pouvez continuer à utiliser l'app.</small></div></div>`
@@ -319,7 +332,7 @@ function liveLegHtml(t, i) {
   const head = `<h3>Vraies offres ${realTag(l.opt)}</h3>`
   if (!r) return `${head}<button class="btn primary wide" data-act="live-leg" data-i="${i}" ${l.booked ? 'disabled' : ''}>${ICON.spark} Chercher les vrais horaires et prix</button>`
   return `${head}${r.why ? `<p class="hint">${esc(r.why)}</p>` : ''}<div class="opts">${r.opts.map((x, n) => `<button class="opt ${l.opt && l.opt.key === x.key ? 'on' : ''} ${S.prefs.modes[x.mode] ? '' : 'off'}" data-act="live-pick-leg" data-i="${i}" data-n="${n}" ${l.booked ? 'disabled' : ''}>
-      <div class="om">${modeIcon(x.mode)}</div><div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''}` : ' · direct'}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}${x.source ? ' · ' + esc(x.source) : ''}</small></div>
+      <div class="om">${modeIcon(x.mode)}</div><div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''}` : ' · direct'}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}${x.source ? ' · ' + esc(x.source) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}</span></div>
       <span>${x.noPrice ? 'prix ?' : euro(x.price)}</span></button>`).join('')}</div>
     <p class="hint">Trouvé le ${new Date(r.at).toLocaleString('fr-FR')}. Les prix bougent : confirmez sur le site avant de payer. <button class="link sm" data-act="live-leg" data-i="${i}">Relancer</button></p>`
 }
@@ -330,11 +343,11 @@ function liveStayHtml(t, i) {
   const head = `<h3>Vrais logements ${realTag(st.stay)}</h3>`
   if (!r) return `${head}<button class="btn primary wide" data-act="live-stay" data-i="${i}" ${st.stay && st.stay.booked ? 'disabled' : ''}>${ICON.spark} Chercher les logements disponibles</button>`
   return `${head}${r.why ? `<p class="hint">${esc(r.why)}</p>` : ''}<div class="opts">${r.opts.map((x, n) => `<button class="opt ${st.stay && st.stay.real && st.stay.name === x.name ? 'on' : ''}" data-act="live-pick-stay" data-i="${i}" data-n="${n}" ${st.stay && st.stay.booked ? 'disabled' : ''}>
-      <div><b>${esc(x.name)}</b><small>${esc([x.kind, x.q, x.rating].filter(Boolean).join(' · '))} · ${x.cancellable ? 'annulable' : 'non annulable'}</small><small class="st">${esc(x.source || '')}${x.note ? ' · ' + esc(x.note) : ''}</small></div>
+      <div><b>${esc(x.name)}</b><small>${esc([x.kind, x.q, x.rating].filter(Boolean).join(' · '))} · ${x.cancellable ? 'annulable' : 'non annulable'}</small><small class="st">${esc(x.source || '')}${x.note ? ' · ' + esc(x.note) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}</span></div>
       <span>${x.noPrice ? 'prix ?' : euro(x.total)}</span></button>`).join('')}</div>
     <p class="hint">Trouvé le ${new Date(r.at).toLocaleString('fr-FR')}. Disponibilités et prix à confirmer sur le site. <button class="link sm" data-act="live-stay" data-i="${i}">Relancer</button></p>`
 }
-function liveOffer(x) { return x && x.real && x.url ? { p: x.source || 'Voir l\'offre', url: x.url } : null }
+function liveOffer(x) { return x && x.real && x.url ? { p: x.source || 'Voir l\'offre', url: x.url, why: x.trust ? (TRUST_LV[x.trust] || {}).n : '' } : null }
 function liveSettingsHtml() {
   const u = LS.json(LVK.use), gem = LV.provider === 'gemini'
   const keyBox = gem

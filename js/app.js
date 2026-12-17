@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '1.5'
+const VERSION = '1.6'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -343,21 +343,10 @@ function offers(t, hh, kind, i) {
   const list = offers0(t, hh, kind, i)
   return real ? [real, ...list.filter((x) => x.url !== real.url)] : list
 }
-function offers0(t, hh, kind, i) {
-  const enc = encodeURIComponent, c = hhCounts(hh)
-  if (kind === 'stay') {
-    const s = t.stops[i].stay, city = CITIES[s.city].n, out = addDays(s.from, s.nights)
-    const booking = { p: 'Booking.com', url: `https://www.booking.com/searchresults.fr.html?ss=${enc(city)}&checkin=${s.from}&checkout=${out}&group_adults=${c.adults}&no_rooms=${s.units}&group_children=${c.kids.length}${c.kids.map((a) => '&age=' + a).join('')}&lang=fr` }
-    const airbnb = { p: 'Airbnb', url: `https://www.airbnb.fr/s/${enc(city)}/homes?checkin=${s.from}&checkout=${out}&adults=${c.adults}&children=${c.kids.filter((a) => a >= 2).length}&infants=${c.babies}` }
-    return s.tier === 'confort' ? [airbnb, booking] : [booking, airbnb]
-  }
-  const l = t.legs[i], A = CITIES[l.from].n, B = CITIES[l.to].n, m = l.opt.mode
-  const r2r = { p: 'Rome2Rio', url: `https://www.rome2rio.com/fr/map/${enc(A)}/${enc(B)}` }
-  if (m === 'avion') return [{ p: 'Google Vols', url: `https://www.google.com/travel/flights?hl=fr&q=${enc(`vols ${A} vers ${B} le ${l.date} ${c.adults} adultes${c.kids.length ? ' ' + c.kids.length + ' enfant' + (c.kids.length > 1 ? 's' : '') : ''} aller simple`)}` }, r2r]
-  if (m === 'voiture') return [{ p: 'Google Maps', url: `https://www.google.com/maps/dir/?api=1&origin=${enc(A)}&destination=${enc(B)}&travelmode=driving` }]
-  return [r2r, { p: 'Trainline', url: 'https://www.thetrainline.com/fr' }]
+function offers0(t, hh, kind, i) { // liens préremplis : voir js/sources.js
+  return kind === 'stay' ? stayLinks(t, hh, i) : legLinks(t, hh, i)
 }
-const offerBtns = (list, cls = 'sm') => list.map((o, k) => `<a class="btn ${cls} ${k ? 'ghost' : 'offer'}" href="${esc(o.url)}" target="_blank" rel="noopener">${ICON.link} ${esc(o.p)}</a>`).join('')
+const offerBtns = (list, cls = 'sm') => list.map((o, k) => `<a class="btn ${cls} ${k ? 'ghost' : 'offer'}" href="${esc(o.url)}" target="_blank" rel="noopener"${o.why ? ` title="${esc(o.why)}"` : ''}>${ICON.link} ${esc(o.p)}</a>`).join('')
 function tabCart(t, hh) {
   const items = cartItems(t, hh), done = items.filter((x) => x.booked).length, tot = items.reduce((a, b) => a + b.price, 0)
   const iss = issuesOf(t), bad = iss.filter((x) => x.level === 'bad').length
@@ -436,7 +425,7 @@ function viewSettings() {
       <button class="link danger" data-act="reset">Tout effacer et recommencer</button>
     </section>
     ${typeof privacyHtml === 'function' ? privacyHtml() : ''}
-    <section><h2>À propos</h2><p class="hint">Wayline V${VERSION}, version bêta, fournie « en l'état », sans garantie. Avec les recherches réelles, Wayline trouve sur le web les vrais horaires, prix et logements disponibles et indique leur source ; les prix bougent, confirmez toujours sur le site du vendeur avant de payer. Un élément marqué « Estimation » n'a pas encore été cherché : il est calculé à partir des distances et n'est pas une offre. Les liens vers les offres (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps) ouvrent une vraie recherche, préremplie avec vos villes, dates et voyageurs.</p>
+    <section><h2>À propos</h2><p class="hint">Wayline V${VERSION}, version bêta, fournie « en l'état », sans garantie. Avec les recherches réelles, Wayline trouve sur le web les vrais horaires, prix et logements disponibles et indique leur source ; les prix bougent, confirmez toujours sur le site du vendeur avant de payer. Un élément marqué « Estimation » n'a pas encore été cherché : il est calculé à partir des distances et n'est pas une offre. Les liens vers les offres (Skyscanner pour les vols, BlaBlaCar pour les trains, cars et covoiturages, Booking.com et Airbnb pour les logements, Rome2Rio, Google Maps) ouvrent directement la page de résultats, préremplie avec vos villes, dates et voyageurs. Les offres trouvées par la recherche sont classées par prix en tenant compte de la fiabilité du site : un site signalé « Prudence » doit être nettement moins cher pour passer devant un site officiel ou reconnu.</p>
       <p class="hint">Sources : recherches réelles par Google Gemini (recherche Google) pendant la bêta ou Claude (Anthropic) avec recherche web, sur les sites des transporteurs et des plateformes indiqués pour chaque offre ; recherche de villes <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (données GeoNames, licence CC BY 4.0). Polices Atkinson Hyperlegible et Bricolage Grotesque (SIL Open Font License 1.1), hébergées avec l'application. © 2026 Wayline. Tous droits réservés.</p></section>
   </main>`
 }
