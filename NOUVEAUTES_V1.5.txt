@@ -1,0 +1,26 @@
+WAYLINE V1.5 – RECHERCHES RÉELLES AVEC GEMINI GRATUIT PENDANT LA BÊTA
+Base : WAYLINE V1.4. Comme ScaniBook : version gratuite de Gemini avant la bascule.
+
+1. DEUX FOURNISSEURS, UN SEUL RÉGLAGE
+   Réglages › Recherches réelles › Fournisseur :
+   - Google Gemini (par défaut pendant la bêta), avec une clé GRATUITE, sans
+     facturation, comme ScaniBook ;
+   - Claude (Anthropic) pour la version définitive (l'abonnement Claude Pro ne
+     couvre pas l'usage par une application, facturé à part par Anthropic).
+2. CHOIX DES MODÈLES GEMINI : COMME SCANIBOOK
+   Wayline n'impose pas une version de Gemini. Par défaut, il prend le modèle le
+   plus récent de sa liste, gemini-3.8-flash. Si Google ne le propose pas (ou
+   refuse la recherche Google avec votre clé), il passe au suivant :
+   3.6-flash, puis 3.5-flash-lite, 2.5-flash et 2.5-flash-lite, toujours vers un
+   modèle de même famille ou moins cher, et il le dit. La liste est mise à jour
+   chaque jour à partir des modèles que Google propose réellement pour votre clé.
+   Un modèle « éco », moins cher, sert aux tâches de fond (recherche automatique
+   à la création d'un voyage, test de connexion). Les deux se choisissent dans
+   Réglages › Recherches réelles. Une fois choisi, le modèle principal ne change
+   plus : quand un modèle plus récent sort, Wayline le signale (« Utiliser »)
+   sans en changer de lui-même.
+   Avec une clé gratuite, Google peut utiliser les demandes (villes, dates,
+   composition du foyer) pour améliorer ses produits : à signaler aux testeurs.
+3. SERVEUR RELAIS
+   outils/relais_ia.js transmet maintenant Gemini (GEMINI_KEY) et Claude
+   (ANTHROPIC_KEY) : les bêta-testeurs n'ont besoin d'aucune clé.

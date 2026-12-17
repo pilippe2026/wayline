@@ -1,7 +1,7 @@
 // Wayline : fonctionnement hors ligne.
 // Réseau d'abord (les mises à jour arrivent tout de suite), copie locale si pas de réseau.
-const CACHE = 'wayline-1.2.0-202611291620'
-const PRECACHE = ["./","./index.html","./styles.css?v=1.2.0","./js/data.js?v=1.2.0","./js/world.js?v=1.2.0","./js/engine.js?v=1.2.0","./js/app.js?v=1.2.0","./manifest.webmanifest","./favicon.svg","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./apple-touch-icon.png"]
+const CACHE = 'wayline-1.5.0-202612171500'
+const PRECACHE = ["./","./index.html","./styles.css?v=1.5.0","./js/data.js?v=1.5.0","./js/world.js?v=1.5.0","./js/engine.js?v=1.5.0","./js/app.js?v=1.5.0","./js/live.js?v=1.5.0","./js/cloud.js?v=1.5.0","./js/secours.js?v=1.5.0","./assets/fonts/atkinson-400-latin.woff2","./assets/fonts/atkinson-400-latin-ext.woff2","./assets/fonts/atkinson-700-latin.woff2","./assets/fonts/atkinson-700-latin-ext.woff2","./assets/fonts/bricolage-latin.woff2","./assets/fonts/bricolage-latin-ext.woff2","./manifest.webmanifest","./favicon.svg","./icon-192.png","./icon-512.png","./icon-maskable-512.png","./apple-touch-icon.png"]
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)))
@@ -16,12 +16,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET') return
-  // Polices Google : copie locale si déjà vues.
-  if (url.origin !== location.origin) {
-    if (!/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) return
-    e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request).then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return res })))
-    return
-  }
+  // Autres sites (GitHub pour la synchronisation, recherches réelles, Open-Meteo) : jamais mis en cache.
+  if (url.origin !== location.origin) return
   // La page elle-même est toujours redemandée au serveur (jamais une copie ancienne du navigateur).
   const fresh = e.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html') || url.pathname.endsWith('.webmanifest')
   e.respondWith(

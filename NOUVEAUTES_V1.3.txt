@@ -1,0 +1,39 @@
+WAYLINE V1.3 – BÊTA CONNECTÉE
+Base : WAYLINE V1.2. Même fonctionnement que ScaniBook.
+
+1. VOS VOYAGES SUR TOUS VOS APPAREILS
+   Réglages › « Synchronisation entre appareils » : iPhone, iPad, Mac et PC
+   retrouvent les mêmes foyers, préférences et voyages.
+   Ils sont stockés dans VOTRE dépôt GitHub privé (gratuit, par exemple
+   « wayline-data ») : Wayline n'a ni compte ni serveur.
+   Mise en place expliquée dans l'application (5 minutes, une seule fois).
+2. AUTOMATIQUE ET SANS PERTE
+   Chaque modification part toute seule 20 secondes plus tard (ou quand on quitte
+   l'app). À l'ouverture, la dernière version est récupérée.
+   Si deux appareils ont modifié en même temps, les deux versions sont fusionnées
+   voyage par voyage, champ par champ. Si le même champ a changé des deux côtés,
+   la valeur de l'appareil utilisé est gardée.
+   Point de restauration avant chaque récupération : « Revenir à cet état ».
+   Chaque envoi est un « commit » daté sur GitHub : historique complet.
+   Pastille nuage dans l'en-tête : verte = à jour, orange = à envoyer,
+   rouge = problème (touchez-la pour synchroniser).
+3. CONFIDENTIALITÉ ET SÉCURITÉ
+   Nouvelle section dans Réglages : état du jeton, conseils (jeton « fine-grained »
+   limité au seul dépôt de données, avec une date d'expiration),
+   « Oublier le jeton sur cet appareil ». Alerte si le dépôt de données est public
+   ou si le jeton donne accès à tous vos dépôts.
+   Politique de sécurité (CSP) : seuls les scripts de Wayline s'exécutent, et
+   l'app ne contacte que GitHub (synchro) et Open-Meteo (recherche de villes).
+   Polices hébergées avec l'application : plus aucun appel à Google Fonts.
+4. MODE BÊTA
+   « V1.3 · bêta » remplace « prototype ». Les prix, horaires et logements sont
+   présentés comme des estimations à vérifier sur le site du vendeur. Mentions
+   et sources dans Réglages › À propos. Fichier LICENSE ajouté.
+5. TESTS AUTOMATIQUES
+   node outils/verifier.js (cohérence des versions et du hors ligne) et
+   node tests/test_v13.js (deux appareils simulés qui se synchronisent).
+   GitHub les lance à chaque pull request (onglet « Actions »).
+
+VOS DONNÉES
+   Rien ne change tant que la synchronisation n'est pas activée. Sauvegarde et
+   ouverture de fichier restent disponibles dans Réglages › Mes données.

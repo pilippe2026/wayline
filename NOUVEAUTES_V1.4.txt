@@ -1,0 +1,31 @@
+WAYLINE V1.4 – RECHERCHES RÉELLES
+Base : WAYLINE V1.3 (bêta connectée).
+
+1. WAYLINE CHERCHE LES VRAIES OFFRES
+   Fini les estimations : Wayline cherche lui-même, sur le web, les vrais trains,
+   vols, cars et logements disponibles pour vos dates et votre foyer (âges des
+   enfants compris), avec horaires, prix, source et lien direct vers l'offre.
+   Il les range selon vos préférences (prix, temps ou confort) et explique son
+   premier choix en une phrase.
+2. TOUT LE VOYAGE EN UN APPUI
+   Bandeau « Chercher les vraies offres » sur chaque voyage : chaque trajet et
+   chaque logement non réservé est remplacé par la meilleure offre réelle.
+   Les éléments déjà réservés ne sont jamais touchés. Puis la frise vérifie que
+   tout s'enchaîne avec les vrais horaires.
+   À la création d'un voyage, la recherche part automatiquement (réglable).
+3. CHOISIR PARMI LES OFFRES
+   Touchez un trajet ou un logement : la liste des offres trouvées s'affiche,
+   avec « Relancer » pour une nouvelle recherche. Étiquettes « Offre réelle »
+   (avec la date de la recherche) ou « Estimation » (pas encore cherché).
+   Dans « Sécuriser », le premier lien ouvre directement la page de l'offre.
+4. COMMENT ÇA MARCHE (comme l'IA de ScaniBook)
+   Les recherches passent par Claude (Anthropic) avec recherche web.
+   Réglages › « Recherches réelles » :
+   - Serveur relais (recommandé pour les bêta-testeurs) : la clé reste sur le
+     serveur, voir outils/relais_ia.js (Cloudflare Workers, gratuit) ;
+   - ou votre propre clé Claude, enregistrée uniquement sur l'appareil.
+   Choix du modèle (Opus 5.5 par défaut, Sonnet 5.5 ou Haiku 5.5 moins chers)
+   et consommation affichée (nombre de recherches et coût estimé).
+5. À SAVOIR
+   Les prix et disponibilités bougent : confirmez toujours sur le site du vendeur
+   avant de payer. Une recherche coûte quelques centimes.

@@ -255,7 +255,7 @@ function checkTrip(trip, hh, prefs, ignored) {
 
   trip.legs.forEach((l, i) => {
     if (!l.opt) {
-      add({ key: `noleg-${i}`, level: 'bad', where: { t: 'leg', i }, title: `Aucun trajet trouvé ${CITIES[l.from].n} → ${CITIES[l.to].n}`, why: 'Aucun mode de transport simulé ne relie ces deux villes.', fixes: [] })
+      add({ key: `noleg-${i}`, level: 'bad', where: { t: 'leg', i }, title: `Aucun trajet trouvé ${CITIES[l.from].n} → ${CITIES[l.to].n}`, why: 'Aucun mode de transport estimé ne relie ces deux villes.', fixes: [] })
       return
     }
     const o = l.opt, exp = legExpectedDate(trip, i), name = legLabel(l)

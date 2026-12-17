@@ -1,0 +1,27 @@
+# WAYLINE V1.3 – tests automatiques à chaque pull request (onglet « Actions »). Croix rouge = ne pas fusionner.
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Garde-fou des versions
+        run: node outils/verifier.js
+      - name: Playwright + Chromium
+        run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium
+      - name: Bêta connectée (deux appareils simulés)
+        run: node tests/test_v13.js
+      - name: Recherches réelles (API Claude simulée)
+        run: node tests/test_v14.js
+      - name: Recherches réelles avec Gemini (API simulée)
+        run: node tests/test_v15.js

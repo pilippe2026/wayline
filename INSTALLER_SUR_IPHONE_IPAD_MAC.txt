@@ -1,4 +1,4 @@
-WAYLINE V1.2 – INSTALLATION SUR iPHONE, iPAD, MAC ET PC
+WAYLINE V1.5 – INSTALLATION SUR iPHONE, iPAD, MAC ET PC
 ================================================================
 Gratuit, sans App Store, sans validation Apple. Environ 10 minutes, une seule fois.
 
@@ -20,7 +20,7 @@ restent sur son propre appareil (rien n'est envoyé à l'hébergement).
        l'app est visible, jamais les données des utilisateurs)
      - Clique « Create repository ».
   3. Clique le lien « uploading an existing file ».
-  4. Décompresse le zip, ouvre le dossier « WAYLINE V1.2 », sélectionne TOUT
+  4. Décompresse le zip, ouvre le dossier « WAYLINE V1.5 », sélectionne TOUT
      son contenu (index.html, js, styles.css, sw.js, .nojekyll…) et glisse-le dans la page.
      Astuce Mac : pour voir .nojekyll, appuie sur Cmd + Maj + point dans le Finder.
      Clique « Commit changes ».
@@ -30,7 +30,7 @@ restent sur son propre appareil (rien n'est envoyé à l'hébergement).
 
   Option B – Netlify Drop (encore plus simple, sans dépôt)
   1. Va sur https://app.netlify.com/drop et crée un compte gratuit.
-  2. Glisse le dossier « WAYLINE V1.2 » entier dans la page.
+  2. Glisse le dossier « WAYLINE V1.5 » entier dans la page.
   3. L'adresse s'affiche, du type https://nom-au-hasard.netlify.app
      (tu peux la renommer dans « Site configuration »).
 
@@ -50,7 +50,8 @@ restent sur son propre appareil (rien n'est envoyé à l'hébergement).
 
 PARTAGER AVEC DES BÊTA-TESTEURS
   Envoie-leur simplement l'adresse (et l'étape 2 ou 3 ci-dessus). Chaque testeur a ses
-  propres données, sur son appareil. Rien à installer de leur côté.
+  propres données, sur son appareil (et dans son propre dépôt privé s'il active la
+  synchronisation). Rien à installer de leur côté.
 
 METTRE À JOUR (nouvelle version)
   GitHub : ouvre le dépôt > « Add file » > « Upload files » > glisse le contenu du
@@ -58,7 +59,40 @@ METTRE À JOUR (nouvelle version)
   Les utilisateurs reçoivent la mise à jour à la prochaine ouverture (avec internet).
   Leurs données sont conservées.
 
-PASSER SES DONNÉES D'UN APPAREIL À L'AUTRE
+SYNCHRONISER SES APPAREILS (V1.3, comme ScaniBook)
+  1. Sur github.com : « + » > « New repository », nom « wayline-data », coche
+     « Private » > « Create repository ». (À ne jamais modifier à la main.)
+  2. Photo de profil > Settings > Developer settings > Personal access tokens >
+     « Fine-grained tokens » > « Generate new token » :
+     - Repository access : « Only select repositories » > wayline-data
+     - Permissions > Repository permissions > « Contents » : « Read and write »
+     - une date d'expiration (tu en recréeras un à l'échéance).
+     Copie le jeton (github_pat_…).
+  3. Dans Wayline, sur chaque appareil : Réglages > « Synchronisation entre
+     appareils » > pseudo GitHub, jeton > « Tester la connexion ».
+  Ensuite tout est automatique. Chaque bêta-testeur crée SON propre dépôt privé.
+
+ACTIVER LES RECHERCHES RÉELLES (V1.5)
+  Pendant la bêta : Google Gemini GRATUIT, comme ScaniBook (0 €). Wayline choisit
+  tout seul le modèle le plus récent qui accepte la recherche Google avec ta clé.
+  L'abonnement Claude Pro ne couvre pas l'usage par une application : Claude
+  (facturé à part sur console.anthropic.com) viendra ensuite, d'un seul réglage.
+  0. Clé Gemini : https://aistudio.google.com > Get API key > Create API key.
+     Pas de facturation à activer. (Tu peux réutiliser la clé de ScaniBook, mais
+     une clé séparée garde un quota gratuit quotidien pour chaque app.)
+  Option 1 – Serveur relais (recommandé : les bêta-testeurs n'ont aucune clé)
+  1. Garde ta clé Gemini (et plus tard ta clé Claude, créée sur
+     https://console.anthropic.com avec un plafond de dépenses).
+  2. Sur https://dash.cloudflare.com (gratuit) : Workers > Create > colle le
+     contenu de outils/relais_ia.js > Deploy.
+  3. Settings > Variables : GEMINI_KEY (et plus tard ANTHROPIC_KEY), RELAIS_CODE (un code d'accès
+     de ton choix), ORIGINE = https://pilippe2026.github.io
+  4. Dans Wayline : Réglages > Recherches réelles > adresse du Worker et code
+     d'accès > « Tester ». Donne l'adresse et le code à tes bêta-testeurs.
+  Option 2 – Ta clé collée directement dans Réglages > Recherches réelles
+  (fournisseur « Google Gemini »). Pratique pour toi, pas pour les testeurs.
+
+PASSER SES DONNÉES D'UN APPAREIL À L'AUTRE SANS SYNCHRONISATION
   1. Sur l'appareil de départ : Réglages > Mes données > « Enregistrer une sauvegarde ».
      Enregistre le fichier .json dans iCloud Drive / OneDrive, ou envoie-le par AirDrop
      ou par mail.
@@ -66,7 +100,7 @@ PASSER SES DONNÉES D'UN APPAREIL À L'AUTRE
 
 HORS LIGNE
   Une fois ouverte une première fois avec internet, l'app fonctionne sans réseau.
-  Seule la préparation des fiches avec Claude demande internet (dans le chat Claude).
+  La synchronisation et la recherche de nouvelles villes reprennent au retour du réseau.
 
 UTILISER SANS HÉBERGEMENT
   Mac : double-clic sur « Lancer_Wayline.command » (la première fois : clic droit
