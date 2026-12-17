@@ -312,17 +312,17 @@ async function searchTrip(tripId, bg) {
   delete LV.busy[tripId]
   const tt = S.trips.find((x) => x.id === tripId)
   if (tt) { sync(tt, hhOf(tt)); save() }
-  refresh(); toast('Vraies offres trouvées : vérifiez la frise puis « Sécuriser ».')
+  refresh(); toast('Vraies offres trouvées : vérifiez la frise puis « Réserver ».')
 }
 function refresh() { if (!R.sheet || ['leg', 'stay', 'stop'].includes(R.sheet.s)) render() }
 
 /* ---------- Interface ---------- */
-const realTag = (x) => x && x.real ? `<span class="tag ok" title="${esc(x.source || '')}">Offre réelle · ${new Date(x.checked).toLocaleDateString('fr-FR')}</span>${x.trust && x.trust !== 'officiel' && x.trust !== 'fiable' ? trustTag(x.trust) : ''}` : '<span class="tag warn">Estimation</span>'
+const realTag = (x) => x && x.real ? `<span class="tag ok" title="${esc(x.source || '')}">Offre réelle · ${new Date(x.checked).toLocaleDateString('fr-FR')}</span>${x.trust && x.trust !== 'officiel' && x.trust !== 'fiable' ? trustTag(x.trust) : ''}` : ''
 function liveBanner(t) {
   const p = pending(t), busy = LV.busy[t.id]
   if (busy) return `<div class="banner info live-b"><span class="spin"></span><div><b>Recherche des vraies offres…</b><small>Encore ${busy} élément${busy > 1 ? 's' : ''} à chercher. Vous pouvez continuer à utiliser l'app.</small></div></div>`
   if (!p.n) return ''
-  return `<div class="banner warn live-b">${ICON.spark}<div><b>${p.n} élément${p.n > 1 ? 's sont' : ' est'} encore estimé${p.n > 1 ? 's' : ''}</b><small>${liveReady() ? 'Wayline peut chercher les vrais horaires, prix et logements disponibles.' : 'Activez les recherches réelles pour remplacer les estimations par de vraies offres.'}</small>
+  return `<div class="banner warn live-b">${ICON.spark}<div><b>${p.n} prix réel${p.n > 1 ? 's' : ''} à chercher</b><small>${liveReady() ? 'Wayline peut chercher les vrais horaires, prix et logements disponibles.' : 'Activez les recherches réelles : Wayline trouve les vrais horaires, prix et logements disponibles. En attendant, les liens ouvrent la recherche déjà remplie sur chaque site.'}</small>
     <button class="btn sm primary" data-act="live-trip">${liveReady() ? 'Chercher les vraies offres' : 'Activer les recherches réelles'}</button></div></div>`
 }
 function liveLegHtml(t, i) {
@@ -406,6 +406,38 @@ Object.assign(ACTIONS, {
   'live-newer': () => { const m = gnewer(); if (m) { LS.set(LVK.gmodel, m); LV.msg = `Modèle principal : ${m}.`; render() } },
   'live-prov': (el) => { liveSave(); LS.set(LVK.provider, el.dataset.v); LV.msg = ''; render() },
 })
+
+/* Lecture de la phrase par l'IA (si les recherches réelles sont activées) ; l'analyse locale reste le secours. */
+const PARSE_SYS = `Tu lis la demande de voyage d'un utilisateur de Wayline et tu la transformes en plan structuré.
+Règles :
+- Respecte exactement ce que la personne a écrit : villes dans l'ordre, nuits par ville, dates. N'ajoute aucune ville.
+- La ville de départ (ou de retour) n'est pas une étape, même si elle est citée en premier ou en dernier.
+- « 5 jours à X » au milieu d'un circuit = 4 nuits à X. Une durée globale (« 10 jours ») va dans totalNights (10 jours = 9 nuits).
+- Pour une fête ou des vacances scolaires (Noël, Pâques, Toussaint, vacances d'hiver en France…), donne la vraie date de début ; cherche si besoin.
+- Mets null pour tout ce qui n'est pas dit. Réponds uniquement par un objet JSON valide, sans texte autour.`
+async function aiParse(text) {
+  const today = todayIso()
+  const prompt = `Aujourd'hui : ${today}. Ville habituelle de l'utilisateur : ${CITIES[S.homeCity] ? CITIES[S.homeCity].n : 'Paris'}.
+Demande : « ${String(text).slice(0, 600)} »
+Format : {"origin":null,"stops":[{"city":"","country":"","nights":null}],"start":"AAAA-MM-JJ ou null","totalNights":null,"oneWay":false}`
+  const r = await Promise.race([claudeWeb('lecture', PARSE_SYS, prompt), new Promise((_, rej) => setTimeout(() => rej(new Error('délai')), 25000))])
+  if (!r || !Array.isArray(r.stops) || !r.stops.length) return null
+  const local = parseTrip(text, today)
+  const place = async (name) => { if (!name) return null; const n = String(name); return resolveCity(n) || ((findCities(n).found[0] || {}).k) || (await geocode(n)) }
+  const origin = r.origin ? await place(r.origin) : null
+  const stops = [], explicit = []
+  for (const x of r.stops.slice(0, 15)) {
+    const k = await place(x && x.city); if (!k || k === origin || stops[stops.length - 1] === k) continue
+    const n = Math.round(num(x.nights) || 0); stops.push(k); explicit.push(n >= 1 && n <= 60 ? n : null)
+  }
+  if (!stops.length) return null
+  const total = Math.round(num(r.totalNights) || 0), given = explicit.reduce((a, b) => a + (b || 0), 0), free = explicit.filter((x) => !x).length
+  const each = free && total - given >= free ? (total - given) / free : 3
+  let k = 0
+  const nights = explicit.map((x) => x || Math.max(1, Math.floor(each) + (k++ < Math.round((each % 1) * free) ? 1 : 0)))
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(String(r.start || '')) && r.start > today ? r.start : null
+  return { origin: origin || local.origin, stops, nights, explicit: explicit.map((x) => !!x), start: start || local.start, dateGuessed: !start && local.dateGuessed, dateLabel: null, roundTrip: !r.oneWay, ai: true }
+}
 
 /* Après la création d'un voyage : recherche automatique des vraies offres */
 const createTrip0 = createTrip
