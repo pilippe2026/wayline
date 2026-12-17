@@ -9,8 +9,8 @@ trois scénarios complets pour décider vite. Toutes les destinations du monde :
 VERSION BÊTA : VRAIES OFFRES (NOUVEAU EN V1.4)
 Wayline cherche lui-même sur le web les vrais trains, vols, cars et logements
 disponibles, avec prix, horaires et lien direct, et propose les meilleurs.
-À activer dans Réglages > « Recherches réelles » : Google Gemini pendant la bêta
-(presque gratuit), Claude ensuite (un seul réglage). Serveur relais ou clé.
+À activer dans Réglages > « Recherches réelles » : Google Gemini gratuit pendant la bêta
+(comme ScaniBook), Claude ensuite (un seul réglage). Serveur relais ou clé.
 Tant qu'un élément n'a pas été cherché, il est marqué « Estimation ».
 Confirmez toujours le prix sur le site du vendeur avant de payer. Les liens vers les offres ouvrent en revanche une vraie recherche, préremplie
 avec villes, dates et voyageurs (Booking.com, Airbnb, Google Vols, Rome2Rio, Google Maps).

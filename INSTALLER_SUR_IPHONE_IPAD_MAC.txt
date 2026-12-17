@@ -73,13 +73,13 @@ SYNCHRONISER SES APPAREILS (V1.3, comme ScaniBook)
   Ensuite tout est automatique. Chaque bêta-testeur crée SON propre dépôt privé.
 
 ACTIVER LES RECHERCHES RÉELLES (V1.5)
-  Pendant la bêta : Google Gemini (5 000 recherches Google gratuites par mois,
-  puis seulement le texte généré, environ 0,5 centime par recherche).
+  Pendant la bêta : Google Gemini GRATUIT, comme ScaniBook (modèle Gemini 2.5
+  Flash, recherche Google comprise, environ 500 recherches par jour, 0 €).
   L'abonnement Claude Pro ne couvre pas l'usage par une application : Claude
   (facturé à part sur console.anthropic.com) viendra ensuite, d'un seul réglage.
   0. Clé Gemini : https://aistudio.google.com > Get API key > Create API key.
-     Puis active la facturation du projet (Google Cloud > Billing) : sans elle,
-     la recherche Google est refusée. Ajoute une alerte de budget (ex. 5 €).
+     Pas de facturation à activer. (Tu peux réutiliser la clé de ScaniBook, mais
+     une clé séparée garde un quota de 500 recherches par jour pour chaque app.)
   Option 1 – Serveur relais (recommandé : les bêta-testeurs n'ont aucune clé)
   1. Garde ta clé Gemini (et plus tard ta clé Claude, créée sur
      https://console.anthropic.com avec un plafond de dépenses).

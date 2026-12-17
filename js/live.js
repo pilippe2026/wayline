@@ -3,8 +3,8 @@
    Wayline cherche lui-même les vrais trajets (trains, vols, cars) et les vrais logements
    disponibles, avec leurs prix, horaires et liens de réservation, puis propose les meilleurs
    selon le foyer et les préférences. Même mécanique que l'IA de ScaniBook (V3.28) :
-   V1.5 : deux fournisseurs. Google Gemini avec la recherche Google (pendant la bêta : 5 000 recherches
-   gratuites par mois, il ne reste que le texte généré, ~0,5 centime) ou Claude (Anthropic) avec recherche
+   V1.5 : deux fournisseurs. Google Gemini avec la recherche Google (pendant la bêta : offre gratuite,
+   modèles Gemini 2.5, ~500 recherches par jour, comme ScaniBook) ou Claude (Anthropic) avec recherche
    web ; passer de l'un à l'autre = un seul réglage. Clé sur l'appareil OU serveur relais
    (la clé reste alors sur le serveur : outils/relais_ia.js).
    Un élément trouvé ainsi porte real: true, son lien (url), sa source et la date de la recherche.
@@ -15,12 +15,15 @@
 
 const LVK = { provider: 'wayline.ia.provider', gkey: 'wayline.ia.gkey', gmodel: 'wayline.ia.gmodel', key: 'wayline.ia.key', relay: 'wayline.ia.relay', code: 'wayline.ia.code', model: 'wayline.ia.model', auto: 'wayline.ia.auto', use: 'wayline.ia.use' }
 const LV = {
-  GMODELS: [['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite (le moins cher, conseillé pour la bêta)'], ['gemini-3.6-flash', 'Gemini 3.6 Flash (recherches plus fines)']],
+  // Offre gratuite (clé sans facturation, comme ScaniBook) : seuls les Gemini 2.5 ont la recherche Google, 500 recherches par jour.
+  GMODELS: [['gemini-2.5-flash', 'Gemini 2.5 Flash (offre gratuite, conseillé pour la bêta)'], ['gemini-2.5-flash-lite', 'Gemini 2.5 Flash-Lite (offre gratuite, plus rapide)'],
+    ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite (facturation activée)'], ['gemini-3.6-flash', 'Gemini 3.6 Flash (facturation activée)']],
+  FREE: /^gemini-2\.5-flash/,
   MODELS: [['claude-opus-5-5', 'Claude Opus 5.5 (meilleures recherches)'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (plus économique)'], ['claude-haiku-5-5', 'Claude Haiku 5.5 (le moins cher)']],
-  PRICE: [[/haiku/, 0.10, 0.50], [/sonnet/, 2, 10], [/opus/, 4, 20], [/flash-lite/, 0.30, 2.50], [/gemini-3\.6-flash/, 0.75, 3.75], [/flash/, 0.75, 3.75]], USD_EUR: 0.92,
+  PRICE: [[/haiku/, 0.10, 0.50], [/sonnet/, 2, 10], [/opus/, 4, 20], [/gemini-2\.5-flash-lite/, 0.10, 0.40], [/gemini-2\.5-flash/, 0.30, 2.50], [/flash-lite/, 0.30, 2.50], [/gemini-3\.6-flash/, 0.75, 3.75], [/flash/, 0.75, 3.75]], USD_EUR: 0.92,
   WEB: { claude: 0.01, gemini: 0 }, // Gemini : 5 000 recherches Google gratuites par mois (au-delà 0,014 $)
   get provider() { return LS.get(LVK.provider) === 'claude' ? 'claude' : 'gemini' },
-  get gkey() { return LS.get(LVK.gkey).trim() }, get gmodel() { return LS.get(LVK.gmodel) || 'gemini-3.5-flash-lite' },
+  get gkey() { return LS.get(LVK.gkey).trim() }, get gmodel() { return LS.get(LVK.gmodel) || 'gemini-2.5-flash' },
   get key() { return LS.get(LVK.key).trim() }, get relay() { return LS.get(LVK.relay).trim().replace(/\/+$/, '') }, get code() { return LS.get(LVK.code).trim() },
   get model() { return LS.get(LVK.model) || 'claude-opus-5-5' }, get auto() { return LS.get(LVK.auto) !== '0' },
   busy: {}, msg: '', queue: Promise.resolve(),
@@ -50,11 +53,14 @@ async function geminiCall(task, system, prompt) {
   const d = await r.json().catch(() => ({})), msg = (d.error && d.error.message) || ''
   if (r.status === 400 && /API key/i.test(msg)) throw new Error('Clé Gemini refusée')
   if (r.status === 401 || r.status === 403) throw new Error((relay ? 'Relais refusé' : 'Clé Gemini refusée') + (msg ? ' : ' + msg : ''))
-  if (r.status === 429) throw new Error(/billing|free tier|FreeTier/i.test(msg) ? 'La recherche Google demande d\'activer la facturation sur la clé Gemini (5 000 recherches gratuites par mois ensuite).' : 'Trop de recherches d\'un coup : réessayez dans une minute.')
+  if (r.status === 429 && /per ?day|PerDay|daily/i.test(msg)) throw new Error('Quota gratuit du jour atteint (environ 500 recherches) : reprise demain, ou facturation à activer sur la clé.')
+  if ((r.status === 429 || r.status === 400) && /grounding|google_search|search tool/i.test(msg) && !LV.FREE.test(model)) throw new Error(`Avec une clé gratuite, la recherche Google n'est ouverte qu'aux modèles Gemini 2.5 : choisissez « Gemini 2.5 Flash » (ou activez la facturation).`)
+  if (r.status === 429) throw new Error('Trop de recherches d\'un coup : réessayez dans une minute.')
+  if (r.status === 404 || (r.status === 400 && /model/i.test(msg))) throw new Error(`Le modèle ${model} n'est plus proposé par Google : choisissez-en un autre dans Réglages › Recherches réelles.`)
   if (r.status >= 500) throw new Error('Service de recherche momentanément indisponible.')
   if (!r.ok) throw new Error(msg || 'Erreur ' + r.status)
   const c = (d.candidates || [])[0] || {}, u = d.usageMetadata || {}
-  record(task, model, u.promptTokenCount || 0, (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), 0, 'gemini')
+  record(task, model, u.promptTokenCount || 0, (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), 0, 'gemini', LV.FREE.test(model))
   if (c.finishReason === 'SAFETY' || c.finishReason === 'PROHIBITED_CONTENT') throw new Error('La recherche a été refusée.')
   const txt = ((c.content && c.content.parts) || []).filter((p) => p.text && !p.thought).map((p) => p.text).join('')
   return parseJson(txt)
@@ -97,10 +103,11 @@ function parseJson(txt) {
   if (a < 0 || b < a) throw new Error('Réponse de recherche illisible.')
   return JSON.parse(s.slice(a, b + 1))
 }
-function record(task, model, i, o, w, prov) {
+function record(task, model, i, o, w, prov, free) {
   const p = LV.PRICE.find(([re]) => re.test(model)) || LV.PRICE[2]
   const u = LS.json(LVK.use) || { n: 0, eur: 0, since: new Date().toISOString() }
-  u.n++; u.eur += ((i * p[1] + o * p[2]) / 1e6 + w * LV.WEB[prov]) * LV.USD_EUR
+  u.n++; if (free) { u.free = (u.free || 0) + 1; LS.set(LVK.use, JSON.stringify(u)); return } // offre gratuite : 0 €
+  u.eur += ((i * p[1] + o * p[2]) / 1e6 + w * LV.WEB[prov]) * LV.USD_EUR
   LS.set(LVK.use, JSON.stringify(u))
 }
 
@@ -252,14 +259,14 @@ function liveSettingsHtml() {
   const u = LS.json(LVK.use), gem = LV.provider === 'gemini'
   const keyBox = gem
     ? `<label class="field"><span>Clé API Gemini</span><input id="lv-gkey" data-live="gkey" type="password" value="" placeholder="${LV.gkey ? 'enregistrée sur cet appareil' : 'AIza…'}" autocomplete="off"></label>
-      <p class="hint">À créer sur aistudio.google.com › Get API key. Activez la facturation (Google Cloud › Billing) : la recherche Google n'est pas ouverte à l'offre sans facturation, et les 5 000 premières recherches du mois restent gratuites. Avec la facturation, Google n'utilise pas vos données pour améliorer ses produits. Fixez un budget d'alerte.</p>`
+      <p class="hint">À créer sur aistudio.google.com › Get API key, sans facturation : <b>offre gratuite</b>, environ 500 recherches par jour avec les modèles Gemini 2.5, comme ScaniBook. Avec l'offre gratuite, Google peut utiliser les demandes (villes, dates, composition du foyer) pour améliorer ses produits : à signaler aux bêta-testeurs. Plus tard, activer la facturation ouvre les modèles Gemini 3 (5 000 recherches gratuites par mois, ensuite quelques dixièmes de centime).</p>`
     : `<label class="field"><span>Clé API Claude</span><input id="lv-key" data-live="key" type="password" value="" placeholder="${LV.key ? 'enregistrée sur cet appareil' : 'sk-ant-…'}" autocomplete="off"></label>
       <p class="hint">À créer sur console.anthropic.com › API Keys, avec un plafond de dépenses mensuel. L'abonnement Claude Pro ne couvre pas cet usage.</p>`
   const models = gem ? LV.GMODELS : LV.MODELS
   return `<section id="lv-set"><h2>Recherches réelles <span class="beta">bêta</span></h2>
     <p class="hint">Wayline cherche lui-même les vrais trains, vols, cars et logements disponibles, avec prix, horaires et liens de réservation, puis vous propose les meilleurs. Comme l'IA de ScaniBook.</p>
     <h3>Fournisseur</h3>
-    <div class="seg"><button class="${gem ? 'on' : ''}" data-act="live-prov" data-v="gemini"><b>Google Gemini</b><small>bêta, ~0,5 centime</small></button><button class="${gem ? '' : 'on'}" data-act="live-prov" data-v="claude"><b>Claude</b><small>définitif, ~2 à 3 centimes</small></button></div>
+    <div class="seg"><button class="${gem ? 'on' : ''}" data-act="live-prov" data-v="gemini"><b>Google Gemini</b><small>bêta, gratuit</small></button><button class="${gem ? '' : 'on'}" data-act="live-prov" data-v="claude"><b>Claude</b><small>définitif, ~2 à 3 centimes</small></button></div>
     <label class="field"><span>Serveur relais (recommandé pour les bêta-testeurs)</span><input id="lv-relay" data-live="relay" value="${esc(LV.relay)}" placeholder="https://wayline-ia.mon-compte.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label class="field"><span>Code d'accès au relais</span><input id="lv-code" data-live="code" type="password" value="" placeholder="${LV.code ? 'enregistré sur cet appareil' : 'facultatif'}" autocomplete="off"></label>
     <details class="cl-how" ${LV.relay ? '' : 'open'}><summary>Ou : votre propre clé ${gem ? 'Gemini' : 'Claude'} sur cet appareil</summary>${keyBox}</details>
@@ -267,7 +274,7 @@ function liveSettingsHtml() {
     <label class="check"><input type="checkbox" id="lv-auto" data-live="auto" ${LV.auto ? 'checked' : ''}> Chercher automatiquement les vraies offres à la création d'un voyage</label>
     <div class="row-btns"><button class="btn primary" data-act="live-test">Tester</button>${LV.key || LV.gkey || LV.code ? '<button class="btn sm" data-act="live-forget">Oublier les clés et le code</button>' : ''}</div>
     <p class="hint" id="lv-msg" aria-live="polite">${esc(LV.msg)}</p>
-    <p class="hint">${liveReady() ? `État : <b>activées</b> (${gem ? 'Gemini' : 'Claude'}, ${LV.relay ? 'serveur relais' : 'clé sur cet appareil'}).` : 'État : <b>désactivées</b> (prix et horaires estimés).'}${u ? ` Consommation depuis le ${new Date(u.since).toLocaleDateString('fr-FR')} : ${u.n} recherche${u.n > 1 ? 's' : ''}, environ ${u.eur.toFixed(2).replace('.', ',')} €.` : ''}</p>
+    <p class="hint">${liveReady() ? `État : <b>activées</b> (${gem ? 'Gemini' : 'Claude'}, ${LV.relay ? 'serveur relais' : 'clé sur cet appareil'}).` : 'État : <b>désactivées</b> (prix et horaires estimés).'}${u ? ` Consommation depuis le ${new Date(u.since).toLocaleDateString('fr-FR')} : ${u.n} recherche${u.n > 1 ? 's' : ''}${u.free ? ` (dont ${u.free} avec l'offre gratuite, 0 €)` : ''}, environ ${u.eur.toFixed(2).replace('.', ',')} €.` : ''}</p>
   </section>`
 }
 function liveSave() {
