@@ -1,0 +1,22 @@
+WAYLINE V1.9 – DES RECHERCHES PLUS RAPIDES (TOUJOURS GRATUITES)
+Base : WAYLINE V1.8.
+
+1. LE VOYAGE S'OUVRE TOUT DE SUITE
+   Avant, Wayline attendait que l'IA relise votre phrase (jusqu'à 25 secondes)
+   avant même de créer le voyage. Maintenant, l'IA ne relit que les phrases
+   ambiguës (date non précisée, vacances, ponts, fêtes). Les autres sont comprises
+   sur l'appareil, instantanément.
+
+2. L'IA RÉPOND SANS « RÉFLÉCHIR » D'ABORD
+   Gemini 2.5 Flash prenait un temps de réflexion avant chaque réponse. Pour
+   chercher des offres, la recherche Google fait le travail : la réflexion est
+   coupée, la réponse arrive plus vite, avec le même modèle.
+
+3. LES RECHERCHES SONT GARDÉES 6 HEURES
+   Rouvrir un voyage, changer d'onglet ou relancer la même recherche dans les
+   6 heures répond aussitôt, sans nouvel appel (et sans consommer le quota
+   gratuit). Le bouton « Relancer » d'un trajet ou d'un logement fait toujours
+   une recherche neuve.
+
+4. TESTS
+   tests/test_v19.js vérifie ces trois points.
