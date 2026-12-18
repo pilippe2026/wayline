@@ -26,6 +26,7 @@ function fakeClaude(route) {
   const browser = await chromium.launch()
   try {
     const ctx = await browser.newContext({ serviceWorkers: 'block' })
+    await ctx.addInitScript(() => localStorage.setItem('wayline.ia.gap', '0')) // V1.8 : pas d'espacement des appels dans les tests (API simulée)
     await ctx.route('https://api.anthropic.com/**', fakeClaude)
     await ctx.route('https://relais.test/**', fakeClaude)
     const page = await ctx.newPage(), errors = []

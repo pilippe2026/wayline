@@ -83,6 +83,7 @@ check(p.start === '2026-12-19' && p.nights[0] === 2, '« ce week-end » = samedi
     check(got.title === 'Lyon · Marseille' && got.n === 1 && /1 enfant/.test(got.hh) && !got.hash, 'le lien ouvre une copie du voyage et des voyageurs chez le destinataire')
     // 6. Lecture par l'IA quand les recherches réelles sont activées
     const c3 = await browser.newContext({ serviceWorkers: 'block' })
+    await c3.addInitScript(() => localStorage.setItem('wayline.ia.gap', '0'))
     await c3.route('https://generativelanguage.googleapis.com/**', (route) => {
       const r = route.request()
       if (r.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] }) })
