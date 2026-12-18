@@ -98,7 +98,25 @@ async function gmodels(force) { // modèles réellement proposés par Google pou
 }
 
 /* ---------- Le point d'entrée : recherche web avec le fournisseur choisi ---------- */
+/* Mémoire des recherches (V1.9) : la même recherche refaite dans les 6 heures répond tout de suite, sans appel. */
+const CACHE_K = 'wayline.ia.cache', CACHE_MS = 6 * 3600 * 1000
+function cacheGet(k) { const c = LS.json(CACHE_K) || {}, x = c[k]; return x && Date.now() - x.at < CACHE_MS ? x.o : null }
+function cachePut(k, o) {
+  const c = LS.json(CACHE_K) || {}; c[k] = { at: Date.now(), o }
+  const keys = Object.keys(c).filter((x) => Date.now() - c[x].at < CACHE_MS).sort((a, b) => c[b].at - c[a].at).slice(0, 30)
+  const out = {}; keys.forEach((x) => (out[x] = c[x])); LS.set(CACHE_K, JSON.stringify(out))
+}
 async function claudeWeb(task, system, prompt) {
+  if (task === 'test') return claudeWeb0(task, system, prompt)
+  // Mémoire propre à la clé (ou au relais) et au modèle : changer de clé ou de modèle refait une vraie recherche.
+  const k = LV.provider + ':' + hash([LV.relay, LV.provider === 'claude' ? LV.key.slice(-6) : LV.gkey.slice(-6), LV.provider === 'claude' ? '' : LS.get(LVK.gmodel), system, prompt].join('|'))
+  const fresh = LV.fresh; LV.fresh = false
+  const hit = !fresh && cacheGet(k); if (hit) return hit
+  const o = await claudeWeb0(task, system, prompt)
+  if (o && (o.offers || o.legs || o.stays || o.stops)) cachePut(k, o)
+  return o
+}
+async function claudeWeb0(task, system, prompt) {
   if (LV.provider === 'claude') return claudeCall(task, system, prompt)
   await gmodels(); gpin()
   const first = modelFor(task), chain = [first, ...gfallbacks(first)]
@@ -144,6 +162,8 @@ async function geminiCall(model, task, system, prompt) {
   if (relay) { if (LV.code) headers['x-wayline-relais'] = LV.code } else headers['x-goog-api-key'] = LV.gkey
   // Toujours avec la recherche Google, même pour « Tester » : on vérifie ainsi que la clé y a droit avec ce modèle.
   const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }
+  // Rapidité (V1.9) : pas de « réflexion » avant de répondre ; la recherche Google fait le travail. Réglage connu des modèles 2.5.
+  if (/gemini-2\.5-flash/.test(model)) body.generationConfig = { thinkingConfig: { thinkingBudget: 0 } }
   let r
   try { r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) }) } catch (e) { throw new Error('Connexion à l\'IA impossible (réseau ?)') }
   const d = await r.json().catch(() => ({})), msg = (d.error && d.error.message) || ''
@@ -453,8 +473,9 @@ root.addEventListener('change', (e) => { if (e.target.dataset && e.target.datase
 
 Object.assign(ACTIONS, {
   'live-trip': () => { if (!liveReady()) { R.view = 'settings'; render(); setTimeout(() => { const el = document.getElementById('lv-set'); if (el) el.scrollIntoView({ behavior: 'smooth' }) }, 50); return } searchTrip(R.tripId) },
-  'live-leg': (el) => serial(() => searchLeg(R.tripId, Number(el.dataset.i), false)),
-  'live-stay': (el) => serial(() => searchStay(R.tripId, Number(el.dataset.i), false)),
+  // « Chercher » / « Relancer » sur un élément : toujours une recherche neuve (pas la mémoire des 6 heures).
+  'live-leg': (el) => serial(() => { LV.fresh = true; return searchLeg(R.tripId, Number(el.dataset.i), false) }),
+  'live-stay': (el) => serial(() => { LV.fresh = true; return searchStay(R.tripId, Number(el.dataset.i), false) }),
   'live-pick-leg': (el) => { const t = trip(), l = t.legs[Number(el.dataset.i)], o = l.real && l.real.opts[Number(el.dataset.n)]; if (!o) return; l.opt = o; commitTrip(t); toast('Offre réelle choisie.') },
   'live-pick-stay': (el) => { const t = trip(), st = t.stops[Number(el.dataset.i)], o = st.real && st.real.opts[Number(el.dataset.n)]; if (!o) return; st.stay = Object.assign({}, o); commitTrip(t); toast('Logement réel choisi.') },
   'live-test': async () => {

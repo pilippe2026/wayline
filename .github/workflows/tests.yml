@@ -31,3 +31,5 @@ jobs:
         run: node tests/test_v17.js
       - name: Limite de l'offre gratuite Gemini (pause, reprise, recherche groupée)
         run: node tests/test_v18.js
+      - name: Recherches plus rapides (sans réflexion, mémoire 6 h, création immédiate)
+        run: node tests/test_v19.js

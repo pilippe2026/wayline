@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '1.8'
+const VERSION = '1.9'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -563,7 +563,9 @@ async function createTrip(text) {
   if (cands.length) { toast('Recherche des destinations…'); await Promise.all(cands.map(geocode)) }
   let p = draftParse(text)
   // Recherches réelles activées : l'IA relit la phrase (dates, fêtes, durées par ville) ; l'analyse locale reste le secours.
-  if (!p.adjusted && typeof aiParse === 'function' && typeof liveReady === 'function' && liveReady()) {
+  // L'IA ne relit la phrase que si elle reste ambiguë (date devinée, vacances, ponts…) : sinon, création immédiate.
+  const unsure = !p.stops.length || p.dateGuessed || / (vacances|zone [abc]|pont|ferie|rentree|fetes) /.test(' ' + norm(text).replace(/[^a-z0-9]+/g, ' ') + ' ')
+  if (unsure && !p.adjusted && typeof aiParse === 'function' && typeof liveReady === 'function' && liveReady()) {
     toast('Lecture de votre demande…')
     const ai = await aiParse(text).catch(() => null)
     if (ai && ai.stops.length) p = ai
