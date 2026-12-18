@@ -104,9 +104,10 @@ async function claudeWeb(task, system, prompt) {
   const first = modelFor(task), chain = [first, ...gfallbacks(first)]
   let last = ''
   for (const model of chain) {
-    for (let a = 0; a < 2; a++) {
+    for (let a = 0; a < 4; a++) {
       const res = await geminiCall(model, task, system, prompt)
-      if (res.wait && a === 0) { last = res.err; await new Promise((r) => setTimeout(r, res.wait)); continue }
+      // Offre gratuite : Google limite le nombre de recherches par minute. On attend le délai qu'il indique, puis on reprend.
+      if (res.wait && a < 3) { last = res.err; await pauseFor(res.wait * (a ? 1.5 : 1)); continue }
       if (res.wait || res.next) { last = res.err; if (res.dead) gmarkDead(model, res.err); break }
       if (model !== first) gswitched(first, model, last)
       return res.o
@@ -119,8 +120,24 @@ function gswitched(from, to, why) { // passage à un autre modèle : toujours di
   toast(`Modèle « ${from} » indisponible${why ? ' (' + why + ')' : ''} : Wayline utilise « ${to} » (même famille ou moins cher).`)
 }
 
+/* Rythme : l'offre gratuite de Gemini n'accepte que quelques recherches par minute ; on les espace. */
+const GAP_MS = () => (LS.get('wayline.ia.gap') !== '' ? Number(LS.get('wayline.ia.gap')) : LV.provider === 'gemini' && !LV.relay ? 7000 : 1200)
+async function pace() {
+  const wait = (LV.lastCall || 0) + GAP_MS() - Date.now()
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait))
+  LV.lastCall = Date.now()
+}
+async function pauseFor(ms) {
+  ms = Math.max(2000, Math.min(65000, ms))
+  LV.pauseUntil = Date.now() + ms; refresh()
+  const tick = setInterval(() => { const el = document.getElementById('live-pause'); if (el) el.textContent = Math.max(0, Math.ceil((LV.pauseUntil - Date.now()) / 1000)) }, 1000)
+  await new Promise((r) => setTimeout(r, ms))
+  clearInterval(tick); LV.pauseUntil = 0; LV.lastCall = Date.now(); refresh()
+}
+
 /* ---------- Google Gemini avec la recherche Google ---------- */
 async function geminiCall(model, task, system, prompt) {
+  await pace()
   const relay = LV.relay
   const url = (relay ? relay + '/gemini' : 'https://generativelanguage.googleapis.com/v1beta') + `/models/${encodeURIComponent(model)}:generateContent`
   const headers = { 'content-type': 'application/json' }
@@ -134,10 +151,12 @@ async function geminiCall(model, task, system, prompt) {
   if (r.status === 401 || (r.status === 403 && !/grounding|search/i.test(msg))) throw new Error((relay ? 'Relais refusé' : 'Clé Gemini refusée') + (msg ? ' : ' + msg : ''))
   if ([400, 403, 429].includes(r.status) && /grounding|google[_ ]search|search tool/i.test(msg)) return { next: true, dead: true, err: 'pas de recherche Google avec cette clé' }
   if (r.status === 404 || (r.status === 400 && /model/i.test(msg))) return { next: true, dead: true, err: 'modèle retiré' }
-  if (r.status === 429 && /per ?day|PerDay|daily/i.test(msg)) return { next: true, err: 'quota gratuit du jour' }
+  const det = JSON.stringify((d.error && d.error.details) || [])
+  if (r.status === 429 && /per ?day|PerDay|daily/i.test(msg + det) && !/per ?minute|PerMinute/i.test(msg + det)) return { next: true, err: 'quota gratuit du jour atteint' }
   if (r.status === 429 || r.status >= 500) {
     const ri = ((d.error && d.error.details) || []).find((x) => String(x['@type'] || '').includes('RetryInfo'))
-    return { wait: Math.min(20000, ri ? parseFloat(ri.retryDelay) * 1000 + 500 : 3000), err: r.status === 429 ? 'trop de recherches d\'un coup' : 'service momentanément indisponible' }
+    const delay = ri ? parseFloat(ri.retryDelay) * 1000 + 800 : r.status === 429 ? 30000 : 4000
+    return { wait: delay, err: r.status === 429 ? 'limite de l\'offre gratuite (recherches par minute)' : 'service momentanément indisponible' }
   }
   if (!r.ok) throw new Error(msg || 'Erreur ' + r.status)
   const c = (d.candidates || [])[0] || {}, u = d.usageMetadata || {}
@@ -158,13 +177,14 @@ async function claudeCall(task, system, prompt) {
     tools: [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6 }, { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 4 }],
     messages: [{ role: 'user', content: prompt }],
   }
-  let txt = '', inTok = 0, outTok = 0, web = 0
+  let txt = '', inTok = 0, outTok = 0, web = 0, waits = 0
   for (let turn = 0; turn < 4; turn++) {
     let r
     try { r = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) }) } catch (e) { throw new Error('Connexion à l\'IA impossible (réseau ?)') }
     const d = await r.json().catch(() => ({})), msg = (d.error && d.error.message) || ''
     if (r.status === 401 || r.status === 403) throw new Error((relay ? 'Relais refusé' : 'Clé Claude refusée') + (msg ? ' : ' + msg : ''))
-    if (r.status === 429) throw new Error('Trop de recherches d\'un coup : réessayez dans une minute.')
+    if (r.status === 429 && waits++ < 3) { await pauseFor((parseFloat(r.headers.get('retry-after')) || 30) * 1000); turn--; continue }
+    if (r.status === 429) throw new Error('Limite de recherches atteinte : réessayez dans une minute.')
     if (r.status >= 500 || r.status === 529) throw new Error('Service de recherche momentanément indisponible.')
     if (!r.ok) throw new Error(msg || 'Erreur ' + r.status)
     const u = d.usage || {}
@@ -270,49 +290,91 @@ const bestTag = (x) => x.bestPrice ? '<span class="tag ok">Meilleur prix fiable<
 
 /* ---------- Recherches ---------- */
 function serial(fn) { const p = LV.queue.then(fn, fn); LV.queue = p.catch(() => {}); return p }
-async function searchLeg(tripId, i, apply, bg) {
-  const t = S.trips.find((x) => x.id === tripId); if (!t || !t.legs[i]) return
+function applyLeg(t, i, res, apply, hh) {
+  const l = t.legs[i]
+  if (res.iata && typeof res.iata === 'object') l.iata = { from: iataOk(res.iata.from) ? String(res.iata.from).toLowerCase() : null, to: iataOk(res.iata.to) ? String(res.iata.to).toLowerCase() : null }
+  const opts = tidy((res.offers || []).map((o, n) => toLegOpt(o, n, l)).filter(Boolean), legLinks(t, hh, i), (o) => o.price)
+  l.real = { date: l.date, at: new Date().toISOString(), opts, why: String(res.why || '') }
+  if (apply && opts.length && !l.booked) { const okM = opts.filter((o) => S.prefs.modes[o.mode]); l.opt = (okM[0] || opts[0]) }
+  return opts.length
+}
+function applyStay(t, i, res, apply, hh) {
+  const st = t.stops[i]
+  const opts = tidy((res.offers || []).map((o) => toStay(o, st, hh)).filter(Boolean), stayLinks(t, hh, i), (o) => o.total)
+  st.real = { from: st.stay.from, nights: st.stay.nights, at: new Date().toISOString(), opts, why: String(res.why || '') }
+  if (apply && opts.length && !st.stay.booked) st.stay = Object.assign({}, opts[0])
+  return opts.length
+}
+async function searchLeg(tripId, i, apply, bg, quiet) {
+  const t = S.trips.find((x) => x.id === tripId); if (!t || !t.legs[i]) return false
   const l = t.legs[i], hh = hhOf(t), k = tripId + ':leg:' + i
   LV.busy[k] = true; refresh()
   try {
     const res = await claudeWeb(bg ? 'auto' : 'trajet', SYS, legPrompt(t, i, hh))
-    if (res.iata && typeof res.iata === 'object') l.iata = { from: iataOk(res.iata.from) ? String(res.iata.from).toLowerCase() : null, to: iataOk(res.iata.to) ? String(res.iata.to).toLowerCase() : null }
-    const opts = tidy((res.offers || []).map((o, n) => toLegOpt(o, n, l)).filter(Boolean), legLinks(t, hh, i), (o) => o.price)
-    l.real = { date: l.date, at: new Date().toISOString(), opts, why: String(res.why || '') }
-    if (apply && opts.length && !l.booked) { const okM = opts.filter((o) => S.prefs.modes[o.mode]); l.opt = (okM[0] || opts[0]) }
-    if (!opts.length) toast(`Aucune offre trouvée pour ${CITIES[l.from].n} → ${CITIES[l.to].n}.`)
-    save()
-  } catch (e) { toast(e.message) } finally { delete LV.busy[k]; refresh() }
+    const n = applyLeg(t, i, res, apply, hh)
+    if (!n && !quiet) toast(`Aucune offre trouvée pour ${CITIES[l.from].n} → ${CITIES[l.to].n}.`)
+    save(); return n > 0
+  } catch (e) { if (quiet) LV.lastErr = e.message; else toast(e.message); return false } finally { delete LV.busy[k]; refresh() }
 }
-async function searchStay(tripId, i, apply, bg) {
-  const t = S.trips.find((x) => x.id === tripId); if (!t || !t.stops[i] || !t.stops[i].stay) return
+async function searchStay(tripId, i, apply, bg, quiet) {
+  const t = S.trips.find((x) => x.id === tripId); if (!t || !t.stops[i] || !t.stops[i].stay) return false
   const st = t.stops[i], hh = hhOf(t), k = tripId + ':stay:' + i
   LV.busy[k] = true; refresh()
   try {
     const res = await claudeWeb(bg ? 'auto' : 'logement', SYS, stayPrompt(t, i, hh))
-    const opts = tidy((res.offers || []).map((o) => toStay(o, st, hh)).filter(Boolean), stayLinks(t, hh, i), (o) => o.total)
-    st.real = { from: st.stay.from, nights: st.stay.nights, at: new Date().toISOString(), opts, why: String(res.why || '') }
-    if (apply && opts.length && !st.stay.booked) st.stay = Object.assign({}, opts[0])
-    if (!opts.length) toast(`Aucun logement trouvé à ${CITIES[st.city].n}.`)
-    save()
-  } catch (e) { toast(e.message) } finally { delete LV.busy[k]; refresh() }
+    const n = applyStay(t, i, res, apply, hh)
+    if (!n && !quiet) toast(`Aucun logement trouvé à ${CITIES[st.city].n}.`)
+    save(); return n > 0
+  } catch (e) { if (quiet) LV.lastErr = e.message; else toast(e.message); return false } finally { delete LV.busy[k]; refresh() }
 }
-function pending(t) { // éléments encore estimés
-  const legs = t.legs.map((l, i) => (l.opt && !l.booked && !(l.opt.real && l.opt.mode !== 'voiture') && l.opt.mode !== 'voiture' ? i : -1)).filter((i) => i >= 0)
+function pending(t) { // éléments sans vraie offre
+  const legs = t.legs.map((l, i) => (l.opt && !l.booked && l.from !== l.to && !(l.opt.real && l.opt.mode !== 'voiture') && l.opt.mode !== 'voiture' ? i : -1)).filter((i) => i >= 0)
   const stays = t.stops.map((st, i) => (st.stay && !st.stay.booked && !st.stay.real ? i : -1)).filter((i) => i >= 0)
   return { legs, stays, n: legs.length + stays.length }
+}
+// Une seule recherche pour tout le voyage : beaucoup moins d'appels, donc beaucoup moins de risques d'atteindre la limite gratuite.
+function batchPrompt(t, p, hh) {
+  const modes = Object.keys(MODES).filter((m) => S.prefs.modes[m]).map((m) => MODES[m].label.toLowerCase())
+  const items = [
+    ...p.legs.map((i) => { const l = t.legs[i], A = CITIES[l.from], B = CITIES[l.to]; return `- L${i} : trajet de ${A.n} (${A.cc || ''}) à ${B.n} (${B.cc || ''}) le ${fmtDayLong(l.date)} (${l.date}).` }),
+    ...p.stays.map((i) => { const st = t.stops[i], s = st.stay, C = CITIES[st.city]; return `- S${i} : logement à ${C.n} (${C.cc || ''}), arrivée le ${s.from}, départ le ${addDays(s.from, s.nights)} (${s.nights} nuit${s.nights > 1 ? 's' : ''}), type : ${{ eco: 'petit budget', std: 'hôtel avec chambre familiale', confort: 'appartement ou hôtel confortable avec plusieurs chambres' }[s.tier] || 'hôtel'}.` }),
+  ]
+  return `Voyageurs : ${groupTxt(hh)}. Transports acceptés : ${modes.join(', ')}. Priorité : ${PREF_TXT[S.prefs.priority] || 'le confort'}.
+Trouve de vraies offres pour CHACUN des éléments suivants (jusqu'à 3 offres par élément, horaires en heure locale) :
+${items.join('\n')}
+Format :
+{"legs":[{"id":"L0","iata":{"from":"","to":""},"offers":[{"mode":"train|avion|bus|voiture","operator":"","name":"","dep":"HH:MM","arr":"HH:MM","arrDayOffset":0,"durationMin":0,"changes":0,"depStation":"","arrStation":"","price":0,"cancellable":true,"url":"","source":"","note":""}],"why":""}],
+ "stays":[{"id":"S0","offers":[{"name":"","type":"hôtel|appartement|auberge|studio","neighborhood":"","priceTotal":0,"pricePerNight":0,"rooms":1,"checkin":"15:00","checkinUntil":"22:00","checkout":"11:00","cancellable":true,"rating":"","url":"","source":"","note":""}],"why":""}]}`
+}
+async function searchBatch(tripId, p, bg) {
+  const t = S.trips.find((x) => x.id === tripId); if (!t) return
+  const hh = hhOf(t)
+  try {
+    const res = await claudeWeb(bg ? 'auto' : 'voyage', SYS, batchPrompt(t, p, hh))
+    const tt = S.trips.find((x) => x.id === tripId); if (!tt) return
+    ;(res.legs || []).forEach((x) => { const i = Number(String(x && x.id).replace(/^L/, '')); if (p.legs.includes(i) && tt.legs[i] && (x.offers || []).length) applyLeg(tt, i, x, true, hh) })
+    ;(res.stays || []).forEach((x) => { const i = Number(String(x && x.id).replace(/^S/, '')); if (p.stays.includes(i) && tt.stops[i] && tt.stops[i].stay && (x.offers || []).length) applyStay(tt, i, x, true, hh) })
+    save()
+  } catch (e) { LV.lastErr = e.message }
 }
 async function searchTrip(tripId, bg) {
   const t = S.trips.find((x) => x.id === tripId); if (!t) return
   if (!liveReady()) { toast('Activez d\'abord les recherches réelles dans Réglages.'); R.view = 'settings'; render(); return }
+  if (LV.busy[tripId]) { toast('La recherche est déjà en cours.'); return }
   const p = pending(t); if (!p.n) { toast('Tout est déjà issu de vraies offres.'); return }
-  LV.busy[tripId] = p.n; refresh()
-  const jobs = [...p.legs.map((i) => () => searchLeg(tripId, i, true, bg)), ...p.stays.map((i) => () => searchStay(tripId, i, true, bg))]
+  LV.busy[tripId] = p.n; LV.lastErr = ''; refresh()
+  if (p.n > 1) { await serial(() => searchBatch(tripId, p, bg)); const tt = S.trips.find((x) => x.id === tripId); LV.busy[tripId] = tt ? pending(tt).n : 0; refresh() }
+  // Ce que la recherche groupée n'a pas trouvé : un par un, espacés.
+  const left = (() => { const tt = S.trips.find((x) => x.id === tripId); return tt ? pending(tt) : { legs: [], stays: [], n: 0 } })()
+  const jobs = [...left.legs.map((i) => () => searchLeg(tripId, i, true, bg, true)), ...left.stays.map((i) => () => searchStay(tripId, i, true, bg, true))]
   for (const j of jobs) { await serial(j); LV.busy[tripId] = Math.max(0, (LV.busy[tripId] || 1) - 1); refresh() }
   delete LV.busy[tripId]
   const tt = S.trips.find((x) => x.id === tripId)
   if (tt) { sync(tt, hhOf(tt)); save() }
-  refresh(); toast('Vraies offres trouvées : vérifiez la frise puis « Réserver ».')
+  const miss = tt ? pending(tt).n : 0
+  refresh()
+  if (!miss) toast('Vraies offres trouvées : vérifiez la frise puis « Réserver ».')
+  else toast(`${miss} élément${miss > 1 ? 's' : ''} sans vraie offre${LV.lastErr ? ' (' + LV.lastErr + ')' : ''}. Relancez la recherche dans une minute.`)
 }
 function refresh() { if (!R.sheet || ['leg', 'stay', 'stop'].includes(R.sheet.s)) render() }
 
@@ -320,7 +382,7 @@ function refresh() { if (!R.sheet || ['leg', 'stay', 'stop'].includes(R.sheet.s)
 const realTag = (x) => x && x.real ? `<span class="tag ok" title="${esc(x.source || '')}">Offre réelle · ${new Date(x.checked).toLocaleDateString('fr-FR')}</span>${x.trust && x.trust !== 'officiel' && x.trust !== 'fiable' ? trustTag(x.trust) : ''}` : ''
 function liveBanner(t) {
   const p = pending(t), busy = LV.busy[t.id]
-  if (busy) return `<div class="banner info live-b"><span class="spin"></span><div><b>Recherche des vraies offres…</b><small>Encore ${busy} élément${busy > 1 ? 's' : ''} à chercher. Vous pouvez continuer à utiliser l'app.</small></div></div>`
+  if (busy) return `<div class="banner info live-b"><span class="spin"></span><div><b>Recherche des vraies offres…</b><small>${LV.pauseUntil ? `Pause demandée par Google (offre gratuite : quelques recherches par minute). Reprise automatique dans <b id="live-pause">${Math.max(0, Math.ceil((LV.pauseUntil - Date.now()) / 1000))}</b> s.` : `Encore ${busy} élément${busy > 1 ? 's' : ''} à chercher.`} Vous pouvez continuer à utiliser l'app.</small></div></div>`
   if (!p.n) return ''
   return `<div class="banner warn live-b">${ICON.spark}<div><b>${p.n} prix réel${p.n > 1 ? 's' : ''} à chercher</b><small>${liveReady() ? 'Wayline peut chercher les vrais horaires, prix et logements disponibles.' : 'Activez les recherches réelles : Wayline trouve les vrais horaires, prix et logements disponibles. En attendant, les liens ouvrent la recherche déjà remplie sur chaque site.'}</small>
     <button class="btn sm primary" data-act="live-trip">${liveReady() ? 'Chercher les vraies offres' : 'Activer les recherches réelles'}</button></div></div>`

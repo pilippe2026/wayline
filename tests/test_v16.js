@@ -30,6 +30,7 @@ function fakeGemini(route) {
   const browser = await chromium.launch()
   try {
     const ctx = await browser.newContext({ serviceWorkers: 'block' })
+    await ctx.addInitScript(() => localStorage.setItem('wayline.ia.gap', '0')) // V1.8 : pas d'espacement des appels dans les tests (API simulée)
     await ctx.route('https://generativelanguage.googleapis.com/**', fakeGemini)
     const page = await ctx.newPage(), errors = []
     page.on('pageerror', (e) => errors.push(e.message))

@@ -49,7 +49,7 @@ check(p.start === '2026-12-19' && p.nights[0] === 2, '« ce week-end » = samedi
     const page = await c.newPage(), errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     await page.goto(ADDR); await page.waitForSelector('#app > *')
-    check(await page.evaluate(() => VERSION) === '1.7', 'VERSION 1.7')
+    check(await page.evaluate(() => VERSION) >= '1.7', 'VERSION >= 1.7')
     await page.click('[data-act="hh-add"][data-k="kid"]')
     check(!/\d/.test(await page.evaluate(() => hhPills(S.households[0] || { name: 'x', adults: 2, children: [{ age: 6 }] }).match(/<span class="pills"[^]*?<\/span>/)[0])), 'pastilles du foyer sans chiffre (l\'âge est écrit en clair)')
     await page.click('[data-act="ob-next"]'); await page.click('[data-act="ob-done"]')
@@ -65,6 +65,10 @@ check(p.start === '2026-12-19' && p.nights[0] === 2, '« ce week-end » = samedi
     check(!/\d[\d  ]* €/.test(txt), 'aucun montant en euros affiché sans vraie offre (onglet Choix)')
     for (const k of ['frise', 'panier']) { await page.click(`[data-act="tab"][data-k="${k}"]`); check(!/\d[\d  ]* €/.test(await page.textContent('.tripv')), `aucun montant estimé dans l'onglet ${k}`) }
     check(/À chercher/.test(await page.textContent('.kpis')), 'total : « À chercher »')
+    // Vraies offres trouvées : le scénario choisi (onglet Choix) et le total s'affichent en vrais euros
+    await page.evaluate(() => { const t = trip(); t.legs.forEach((l) => l.opt && Object.assign(l.opt, { real: true })); t.stops.forEach((s) => Object.assign(s.stay, { real: true })); save(); R.tab = 'scenarios'; render() })
+    check(/\d[\d\u00a0\u202f ]*€/.test(await page.textContent('.card.cur .c-price')) && /€/.test(await page.textContent('.kpis')), 'avec les vraies offres, le scénario choisi et le total s\'affichent en vrais euros')
+    await page.evaluate(() => { const t = trip(); t.legs.forEach((l) => l.opt && delete l.opt.real); t.stops.forEach((s) => delete s.stay.real); save(); render() })
     // 4. Jamais de recommandation pour un scénario en conflit
     const rec = await page.evaluate(() => { const t = clone(trip()); t.stops[0].stay.booked = true; t.stops[0].stay.from = addDays(t.start, 20); return scenarios(t, hhOf(t), S.prefs).map((s) => ({ bad: s.bad, rec: !!s.recommended })) })
     check(rec.every((s) => !(s.rec && s.bad)), 'aucun scénario en conflit n\'est « recommandé »')
@@ -79,6 +83,7 @@ check(p.start === '2026-12-19' && p.nights[0] === 2, '« ce week-end » = samedi
     check(got.title === 'Lyon · Marseille' && got.n === 1 && /1 enfant/.test(got.hh) && !got.hash, 'le lien ouvre une copie du voyage et des voyageurs chez le destinataire')
     // 6. Lecture par l'IA quand les recherches réelles sont activées
     const c3 = await browser.newContext({ serviceWorkers: 'block' })
+    await c3.addInitScript(() => localStorage.setItem('wayline.ia.gap', '0'))
     await c3.route('https://generativelanguage.googleapis.com/**', (route) => {
       const r = route.request()
       if (r.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] }) })

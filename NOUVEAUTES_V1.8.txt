@@ -1,0 +1,35 @@
+WAYLINE V1.8 – LES VRAIS PRIX ARRIVENT (ET RESTENT DANS « CHOIX »)
+Base : WAYLINE V1.7.
+
+1. CORRECTION
+   Dans l'onglet Choix, le scénario en cours était recalculé en estimations, même
+   après la recherche des vraies offres : ses vrais prix n'apparaissaient pas.
+   Il affiche maintenant le voyage réel, avec ses vrais prix et sa vraie
+   cohérence. Un scénario qui garde un conflit n'est toujours jamais recommandé.
+
+2. FINI « TROP DE RECHERCHES D'UN COUP »
+   La clé Gemini gratuite n'accepte que quelques recherches par minute. Wayline
+   envoyait une recherche par trajet et par logement, sans pause : Google
+   refusait, Wayline réessayait trop tôt (20 secondes au plus) puis abandonnait,
+   et aucun prix n'arrivait.
+   - Une seule recherche pour tout le voyage (trajets et logements ensemble) :
+     3 éléments = 1 appel au lieu de 3. Ce qui n'a pas été trouvé est ensuite
+     cherché un par un.
+   - Les appels sont espacés (7 secondes au moins avec une clé gratuite).
+   - Si Google demande une pause, Wayline attend le délai indiqué (jusqu'à une
+     minute), l'affiche avec un compte à rebours, puis reprend tout seul
+     (jusqu'à 3 fois) au lieu d'abandonner.
+   - Quota du jour atteint : Wayline passe au modèle suivant et le dit.
+   - Un deuxième appui sur « Chercher » pendant une recherche ne relance plus
+     tout en double.
+   - À la fin, Wayline dit combien d'éléments restent sans vraie offre.
+
+3. RAPPEL
+   Les vrais prix arrivent avec les recherches réelles : Réglages > « Recherches
+   réelles », clé Gemini gratuite. Sans elle, Wayline compare en niveaux de prix
+   (€ à €€€€) et n'affiche aucun montant inventé.
+
+4. TESTS
+   tests/test_v17.js vérifie que les vrais prix s'affichent dans Choix ;
+   tests/test_v18.js simule la limite de l'offre gratuite (pause, reprise,
+   recherche groupée, quota du jour).
