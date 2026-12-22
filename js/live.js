@@ -6,7 +6,7 @@
    V1.5 : deux fournisseurs. Google Gemini avec la recherche Google (pendant la bêta : clé gratuite,
    choix des modèles comme ScaniBook, voir plus bas) ou Claude (Anthropic) avec recherche
    web ; passer de l'un à l'autre = un seul réglage. Clé sur l'appareil OU serveur relais
-   (la clé reste alors sur le serveur : outils/relais_ia.js).
+   (la clé reste alors sur le serveur : relais/index.js).
    Un élément trouvé ainsi porte real: true, son lien (url), sa source et la date de la recherche.
    Tant qu'un élément n'a pas été cherché, il reste une estimation, signalée comme telle.
    Chargé après app.js, avant cloud.js ; partage ses variables globales.
@@ -32,7 +32,8 @@ const LS = {
   del: (k) => { try { localStorage.removeItem(k) } catch (e) {} },
   json: (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') } catch (e) { return null } },
 }
-const liveReady = () => !!(LV.relay || (LV.provider === 'claude' ? LV.key : LV.gkey))
+const aiReady = () => !!(LV.relay || (LV.provider === 'claude' ? LV.key : LV.gkey))
+const liveReady = () => srcReady() || aiReady() // V2.0 : la source directe (js/offers.js) d'abord, l'IA en secours
 
 /* ---------- Modèles Gemini : comme ScaniBook (V2.81 et V3.28) ----------
    Liste par défaut, la plus récente d'abord ; mise à jour chaque jour à partir des modèles que Google
@@ -131,6 +132,8 @@ async function claudeWeb0(task, system, prompt) {
       return res.o
     }
   }
+  // Plus aucun modèle : c'est le cas des clés gratuites récentes (Google leur a fermé la recherche). Réessayer n'y changerait rien.
+  if (LV.provider === 'gemini' && !LV.relay && chain.every((m) => !gok(m))) throw new Error('Google n\'autorise plus la recherche gratuite avec cette clé : passez à « Vraies offres » dans Réglages')
   throw new Error(last || 'Recherche indisponible')
 }
 function gswitched(from, to, why) { // passage à un autre modèle : toujours dit, jamais vers un modèle plus cher
@@ -161,7 +164,8 @@ async function geminiCall(model, task, system, prompt) {
   const headers = { 'content-type': 'application/json' }
   if (relay) { if (LV.code) headers['x-wayline-relais'] = LV.code } else headers['x-goog-api-key'] = LV.gkey
   // Toujours avec la recherche Google, même pour « Tester » : on vérifie ainsi que la clé y a droit avec ce modèle.
-  const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }] }
+  const body = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: prompt }] }] }
+  if (task !== 'lecture') body.tools = [{ google_search: {} }]
   // Rapidité (V1.9) : pas de « réflexion » avant de répondre ; la recherche Google fait le travail. Réglage connu des modèles 2.5.
   if (/gemini-2\.5-flash/.test(model)) body.generationConfig = { thinkingConfig: { thinkingBudget: 0 } }
   let r
@@ -170,8 +174,10 @@ async function geminiCall(model, task, system, prompt) {
   if (r.status === 400 && /API key/i.test(msg)) throw new Error('Clé Gemini refusée')
   if (r.status === 401 || (r.status === 403 && !/grounding|search/i.test(msg))) throw new Error((relay ? 'Relais refusé' : 'Clé Gemini refusée') + (msg ? ' : ' + msg : ''))
   if ([400, 403, 429].includes(r.status) && /grounding|google[_ ]search|search tool/i.test(msg)) return { next: true, dead: true, err: 'pas de recherche Google avec cette clé' }
-  if (r.status === 404 || (r.status === 400 && /model/i.test(msg))) return { next: true, dead: true, err: 'modèle retiré' }
+  if (r.status === 404 || (r.status === 400 && /model/i.test(msg))) return { next: true, dead: true, err: /new users/i.test(msg) ? 'fermé par Google aux nouveaux utilisateurs' : 'modèle retiré' }
   const det = JSON.stringify((d.error && d.error.details) || [])
+  // « limit: 0 » : cette clé n'a aucun droit à la recherche avec ce modèle ; attendre ne sert à rien.
+  if (r.status === 429 && body.tools && /limit: ?0\b/.test(msg)) return { next: true, dead: true, err: 'pas de recherche Google avec cette clé' }
   if (r.status === 429 && /per ?day|PerDay|daily/i.test(msg + det) && !/per ?minute|PerMinute/i.test(msg + det)) return { next: true, err: 'quota gratuit du jour atteint' }
   if (r.status === 429 || r.status >= 500) {
     const ri = ((d.error && d.error.details) || []).find((x) => String(x['@type'] || '').includes('RetryInfo'))
@@ -281,9 +287,9 @@ function toLegOpt(o, k, l) {
   const dur = num(o.durationMin) || Math.max(10, arr - dep - (B.tz - A.tz) * 60), changes = Math.max(0, Math.round(num(o.changes) || 0))
   return {
     mode, slot: 'r' + k, key: 'real-' + k + '-' + (o.name || o.operator || mode).replace(/\W+/g, ''), dep, dur, arr, arrOff: Math.floor(arr / 1440), arrMin: ((arr % 1440) + 1440) % 1440,
-    door: dur + (mode === 'avion' ? 160 : mode === 'voiture' ? 0 : 40), changes, conn: changes ? 45 : 0, price: Math.round(num(o.price) || 0),
+    door: dur + (mode === 'avion' ? 160 : mode === 'voiture' ? 0 : 40), changes, conn: changes ? num(o.conn) || 45 : 0, price: Math.round(num(o.price) || 0),
     label: [o.operator, o.name].filter(Boolean).join(' · ') || MODES[mode].label, depSt: o.depStation || A.n, arrSt: o.arrStation || B.n,
-    cancellable: !!o.cancellable, real: true, url: safeUrl(o.url), source: String(o.source || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !num(o.price),
+    cancellable: !!o.cancellable, real: true, url: safeUrl(o.url), source: String(o.source || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !num(o.price), rt: o.rt || null,
   }
 }
 function toStay(o, st, hh) {
@@ -382,6 +388,7 @@ async function searchTrip(tripId, bg) {
   if (!liveReady()) { toast('Activez d\'abord les recherches réelles dans Réglages.'); R.view = 'settings'; render(); return }
   if (LV.busy[tripId]) { toast('La recherche est déjà en cours.'); return }
   const p = pending(t); if (!p.n) { toast('Tout est déjà issu de vraies offres.'); return }
+  if (srcReady()) return srcTrip(tripId)
   LV.busy[tripId] = p.n; LV.lastErr = ''; refresh()
   if (p.n > 1) { await serial(() => searchBatch(tripId, p, bg)); const tt = S.trips.find((x) => x.id === tripId); LV.busy[tripId] = tt ? pending(tt).n : 0; refresh() }
   // Ce que la recherche groupée n'a pas trouvé : un par un, espacés.
@@ -405,7 +412,8 @@ function liveBanner(t) {
   if (busy) return `<div class="banner info live-b"><span class="spin"></span><div><b>Recherche des vraies offres…</b><small>${LV.pauseUntil ? `Pause demandée par Google (offre gratuite : quelques recherches par minute). Reprise automatique dans <b id="live-pause">${Math.max(0, Math.ceil((LV.pauseUntil - Date.now()) / 1000))}</b> s.` : `Encore ${busy} élément${busy > 1 ? 's' : ''} à chercher.`} Vous pouvez continuer à utiliser l'app.</small></div></div>`
   if (!p.n) return ''
   return `<div class="banner warn live-b">${ICON.spark}<div><b>${p.n} prix réel${p.n > 1 ? 's' : ''} à chercher</b><small>${liveReady() ? 'Wayline peut chercher les vrais horaires, prix et logements disponibles.' : 'Activez les recherches réelles : Wayline trouve les vrais horaires, prix et logements disponibles. En attendant, les liens ouvrent la recherche déjà remplie sur chaque site.'}</small>
-    <button class="btn sm primary" data-act="live-trip">${liveReady() ? 'Chercher les vraies offres' : 'Activer les recherches réelles'}</button></div></div>`
+    ${missHtml(t)}${LV.lastErr && !srcReady() ? `<small>Dernière recherche : ${esc(LV.lastErr)}.</small>` : ''}
+    <button class="btn sm primary" data-act="live-trip">${liveReady() ? 'Chercher les vraies offres' : 'Activer les recherches réelles'}</button>${aiReady() && !srcReady() ? ' <button class="btn sm" data-act="src-open">Passer à la source directe</button>' : ''}</div></div>`
 }
 function liveLegHtml(t, i) {
   const l = t.legs[i], k = t.id + ':leg:' + i
@@ -414,7 +422,7 @@ function liveLegHtml(t, i) {
   const head = `<h3>Vraies offres ${realTag(l.opt)}</h3>`
   if (!r) return `${head}<button class="btn primary wide" data-act="live-leg" data-i="${i}" ${l.booked ? 'disabled' : ''}>${ICON.spark} Chercher les vrais horaires et prix</button>`
   return `${head}${r.why ? `<p class="hint">${esc(r.why)}</p>` : ''}<div class="opts">${r.opts.map((x, n) => `<button class="opt ${l.opt && l.opt.key === x.key ? 'on' : ''} ${S.prefs.modes[x.mode] ? '' : 'off'}" data-act="live-pick-leg" data-i="${i}" data-n="${n}" ${l.booked ? 'disabled' : ''}>
-      <div class="om">${modeIcon(x.mode)}</div><div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''}` : ' · direct'}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}${x.source ? ' · ' + esc(x.source) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}</span></div>
+      <div class="om">${modeIcon(x.mode)}</div><div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''}` : ' · direct'}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}${x.source ? ' · ' + esc(x.source) : ''}${x.note ? ' · ' + esc(x.note) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}</span></div>
       <span>${x.noPrice ? 'prix ?' : euro(x.price)}</span></button>`).join('')}</div>
     <p class="hint">Trouvé le ${new Date(r.at).toLocaleString('fr-FR')}. Les prix bougent : confirmez sur le site avant de payer. <button class="link sm" data-act="live-leg" data-i="${i}">Relancer</button></p>`
 }
@@ -440,7 +448,9 @@ function liveSettingsHtml() {
   const main = mainModel(), eco = ecoModel(), nw = gnewer()
   const opts = gem ? [...new Set([...GM.list.filter(gok), main])].map((m) => [m, m]) : LV.CLAUDE
   const ecoSel = gem ? LS.get(LVK.geco) : LS.get(LVK.ceco)
-  return `<section id="lv-set"><h2>Recherches réelles <span class="beta">bêta</span></h2>
+  const wrap = srcReady() ? (h) => `<details class="cl-how"><summary>Recherche par IA (secours, plus nécessaire)</summary>${h}</details>` : (h) => h
+  return srcSettingsHtml() + wrap(`<section id="lv-set"><h2>Secours : recherche par IA</h2>
+    <p class="hint">Moins fiable : depuis juillet 2026, Google refuse la recherche web aux nouvelles clés Gemini gratuites. Préférez « Vraies offres » ci-dessus.</p>
     <p class="hint">Wayline cherche lui-même les vrais trains, vols, cars et logements disponibles, avec prix, horaires et liens de réservation, puis vous propose les meilleurs. Comme l'IA de ScaniBook.</p>
     <h3>Fournisseur</h3>
     <div class="seg"><button class="${gem ? 'on' : ''}" data-act="live-prov" data-v="gemini"><b>Google Gemini</b><small>bêta, gratuit</small></button><button class="${gem ? '' : 'on'}" data-act="live-prov" data-v="claude"><b>Claude</b><small>définitif, ~2 à 3 centimes</small></button></div>
@@ -454,8 +464,8 @@ function liveSettingsHtml() {
     <label class="check"><input type="checkbox" id="lv-auto" data-live="auto" ${LV.auto ? 'checked' : ''}> Chercher automatiquement les vraies offres à la création d'un voyage</label>
     <div class="row-btns"><button class="btn primary" data-act="live-test">Tester</button>${LV.key || LV.gkey || LV.code ? '<button class="btn sm" data-act="live-forget">Oublier les clés et le code</button>' : ''}</div>
     <p class="hint" id="lv-msg" aria-live="polite">${esc(LV.msg)}</p>
-    <p class="hint">${liveReady() ? `État : <b>activées</b> (${gem ? 'Gemini' : 'Claude'}, ${LV.relay ? 'serveur relais' : 'clé sur cet appareil'}).` : 'État : <b>désactivées</b> (prix et horaires estimés).'}${u ? ` Consommation depuis le ${new Date(u.since).toLocaleDateString('fr-FR')} : ${u.n} recherche${u.n > 1 ? 's' : ''}, environ ${u.eur.toFixed(2).replace('.', ',')} € au tarif payant${gem ? ' (0 € avec une clé gratuite)' : ''}.` : ''}</p>
-  </section>`
+    <p class="hint">${aiReady() ? `État : <b>activée</b> (${gem ? 'Gemini' : 'Claude'}, ${LV.relay ? 'serveur relais' : 'clé sur cet appareil'}).` : 'État : <b>désactivée</b>.'}${u ? ` Consommation depuis le ${new Date(u.since).toLocaleDateString('fr-FR')} : ${u.n} recherche${u.n > 1 ? 's' : ''}, environ ${u.eur.toFixed(2).replace('.', ',')} € au tarif payant${gem ? ' (0 € avec une clé gratuite)' : ''}.` : ''}</p>
+  </section>`)
 }
 function liveSave() {
   const v = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : null }
@@ -472,15 +482,20 @@ function liveSave() {
 root.addEventListener('change', (e) => { if (e.target.dataset && e.target.dataset.live) liveSave() })
 
 Object.assign(ACTIONS, {
-  'live-trip': () => { if (!liveReady()) { R.view = 'settings'; render(); setTimeout(() => { const el = document.getElementById('lv-set'); if (el) el.scrollIntoView({ behavior: 'smooth' }) }, 50); return } searchTrip(R.tripId) },
+  'live-trip': () => { if (!liveReady()) { R.view = 'settings'; render(); setTimeout(() => { const el = document.getElementById('src-set'); if (el) el.scrollIntoView({ behavior: 'smooth' }) }, 50); return } searchTrip(R.tripId) },
   // « Chercher » / « Relancer » sur un élément : toujours une recherche neuve (pas la mémoire des 6 heures).
-  'live-leg': (el) => serial(() => { LV.fresh = true; return searchLeg(R.tripId, Number(el.dataset.i), false) }),
-  'live-stay': (el) => serial(() => { LV.fresh = true; return searchStay(R.tripId, Number(el.dataset.i), false) }),
-  'live-pick-leg': (el) => { const t = trip(), l = t.legs[Number(el.dataset.i)], o = l.real && l.real.opts[Number(el.dataset.n)]; if (!o) return; l.opt = o; commitTrip(t); toast('Offre réelle choisie.') },
+  'src-open': () => { R.view = 'settings'; render(); setTimeout(() => { const el = document.getElementById('src-set'); if (el) el.scrollIntoView({ behavior: 'smooth' }) }, 50) },
+  'live-leg': (el) => srcReady() ? srcSingle(R.tripId, 'leg', Number(el.dataset.i)) : serial(() => { LV.fresh = true; return searchLeg(R.tripId, Number(el.dataset.i), false) }),
+  'live-stay': (el) => srcReady() ? srcSingle(R.tripId, 'stay', Number(el.dataset.i)) : serial(() => { LV.fresh = true; return searchStay(R.tripId, Number(el.dataset.i), false) }),
+  'live-pick-leg': (el) => { const t = trip(), l = t.legs[Number(el.dataset.i)], o = l.real && l.real.opts[Number(el.dataset.n)]; if (!o) return
+    // Autre aller d'un aller-retour : le retour (et son prix) dépend de lui, on le recherche à nouveau.
+    const j = o.rt && (!l.opt || l.opt.key !== o.key) ? returnOf(t, Number(el.dataset.i)) : -1
+    l.opt = o; if (j >= 0) dropReal(t.legs[j]); commitTrip(t)
+    if (j >= 0) { toast('Aller choisi. Recherche des retours possibles…'); srcOne(t.id, 'leg', j, true) } else toast('Offre réelle choisie.') },
   'live-pick-stay': (el) => { const t = trip(), st = t.stops[Number(el.dataset.i)], o = st.real && st.real.opts[Number(el.dataset.n)]; if (!o) return; st.stay = Object.assign({}, o); commitTrip(t); toast('Logement réel choisi.') },
   'live-test': async () => {
     liveSave()
-    if (!liveReady()) { LV.msg = 'Renseignez un serveur relais ou une clé.'; return render() }
+    if (!aiReady()) { LV.msg = 'Renseignez un serveur relais ou une clé.'; return render() }
     LV.msg = 'Test en cours…'; render()
     try { const r = await claudeWeb('test', 'Réponds uniquement par du JSON valide.', 'Réponds {"ok":true} sans faire de recherche.'); LV.msg = r && r.ok ? `✔ Recherches réelles opérationnelles (${LV.provider === 'claude' ? 'Claude' : 'Gemini'}).` : '⚠ Réponse inattendue.' } catch (e) { LV.msg = '⚠ ' + e.message }
     render()
@@ -496,9 +511,10 @@ Règles :
 - Respecte exactement ce que la personne a écrit : villes dans l'ordre, nuits par ville, dates. N'ajoute aucune ville.
 - La ville de départ (ou de retour) n'est pas une étape, même si elle est citée en premier ou en dernier.
 - « 5 jours à X » au milieu d'un circuit = 4 nuits à X. Une durée globale (« 10 jours ») va dans totalNights (10 jours = 9 nuits).
-- Pour une fête ou des vacances scolaires (Noël, Pâques, Toussaint, vacances d'hiver en France…), donne la vraie date de début ; cherche si besoin.
+- Pour une fête ou des vacances scolaires (Noël, Pâques, Toussaint, vacances d'hiver en France…), donne la vraie date de début .
 - Mets null pour tout ce qui n'est pas dit. Réponds uniquement par un objet JSON valide, sans texte autour.`
 async function aiParse(text) {
+  if (!aiReady()) return null
   const today = todayIso()
   const prompt = `Aujourd'hui : ${today}. Ville habituelle de l'utilisateur : ${CITIES[S.homeCity] ? CITIES[S.homeCity].n : 'Paris'}.
 Demande : « ${String(text).slice(0, 600)} »

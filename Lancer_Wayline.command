@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 PORT=8790
 URL="http://localhost:$PORT/"
 echo ""
-echo "  Wayline V1.9 : votre voyage multidestinations, sans conflit."
+echo "  Wayline V2.0 : votre voyage multidestinations, sans conflit."
 echo "  Adresse : $URL"
 echo "  Laisse cette fenêtre ouverte. Ferme-la pour arrêter Wayline."
 echo ""

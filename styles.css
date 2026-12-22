@@ -410,3 +410,7 @@ details.more[open] summary { margin-bottom: 6px; }
 }
 @media (max-width: 380px) { .tabs button { font-size: .86rem; } }
 .t-title b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
+.miss { margin: 8px 0 0; padding-left: 18px; font-size: .85rem; }
+.miss li { margin: 3px 0; }
+.live-b .miss b { display: inline; }
+.src-msg > div { margin: 4px 0; }

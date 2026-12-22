@@ -1,0 +1,14 @@
+{
+  "name": "wayline-relais",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4.0.0" },
+  "cloudflare": {
+    "bindings": {
+      "SERPAPI_KEY": { "description": "Votre clé SerpApi, copiée depuis [serpapi.com/manage-api-key](https://serpapi.com/manage-api-key)." },
+      "RELAIS_CODE": { "description": "Un code secret de votre choix (par exemple 12 lettres et chiffres). Vous le saisirez aussi dans Wayline." }
+    }
+  }
+}
