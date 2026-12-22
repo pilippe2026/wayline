@@ -288,9 +288,10 @@ Object.assign(ACTIONS, {
     try {
       CL.branch = null; CL.err = ''
       const h = await remoteInfo()
-      setMsg(`✔ Connexion réussie au dépôt ${CL.private ? 'privé' : 'PUBLIC (rendez-le privé)'} « ${CL.repo} ». ${h.empty ? 'Aucune donnée stockée pour l\'instant.' : `Des voyages y sont déjà stockés (envoyés depuis ${h.device} le ${new Date(h.date).toLocaleString('fr-FR')}).`}`)
-      cloudInfoUpdate(); render()
-      if (CL.auto) cloudBoot()
+      const okMsg = `✔ Connexion réussie au dépôt ${CL.private ? 'privé' : 'PUBLIC (rendez-le privé)'} « ${CL.repo} ». ${h.empty ? 'Aucune donnée stockée pour l\'instant.' : `Des voyages y sont déjà stockés (envoyés depuis ${h.device} le ${new Date(h.date).toLocaleString('fr-FR')}).`}`
+      setMsg(okMsg); cloudInfoUpdate(); render()
+      // Le premier envoi part aussitôt : sans cela, son message effaçait « Connexion réussie » avant qu'on puisse le lire.
+      if (CL.auto) { await cloudBoot(); if (CL.msg !== okMsg) setMsg(okMsg + ' ' + CL.msg) }
     } catch (e) { setMsg('⚠ ' + e.message) }
   },
   'cloud-push': () => { cloudSaveFields(); cloudPush(true) },
