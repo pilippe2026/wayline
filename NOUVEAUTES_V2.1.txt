@@ -1,0 +1,19 @@
+WAYLINE V2.1 – PLUSIEURS SITES COMPARÉS À CHAQUE RECHERCHE
+Base : WAYLINE V2.0.
+
+1. PLUS DE SITES, INTERROGÉS EN MÊME TEMPS
+   - Vols : Google Flights et Skyscanner (compagnies et agences).
+   - Trains et cars : Omio, qui regroupe les transporteurs européens.
+   - Logements : Booking.com, Airbnb et Skyscanner Hôtels (plusieurs sites de
+     réservation) ; Google Hotels en secours.
+2. LE MEILLEUR PRIX, UNE SEULE LIGNE PAR OFFRE
+   La même offre vue sur plusieurs sites n'apparaît qu'une fois, au prix le plus
+   bas, avec le prix des autres sites. Un vendeur peu fiable n'est préféré que
+   s'il est nettement moins cher, et il est signalé.
+3. UN SITE EN PANNE N'EMPÊCHE RIEN
+   Les autres répondent, et Wayline dit lequel a manqué.
+4. RECHERCHES GRATUITES (250 PAR MOIS)
+   Chaque site interrogé en consomme une : environ 15 à 40 voyages par mois. Un
+   réglage permet de revenir à un seul site par élément.
+5. RELAIS
+   Un relais installé avec la V2.0 est à réinstaller (Réglages > Vraies offres).

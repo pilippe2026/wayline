@@ -289,7 +289,7 @@ function toLegOpt(o, k, l) {
     mode, slot: 'r' + k, key: 'real-' + k + '-' + (o.name || o.operator || mode).replace(/\W+/g, ''), dep, dur, arr, arrOff: Math.floor(arr / 1440), arrMin: ((arr % 1440) + 1440) % 1440,
     door: dur + (mode === 'avion' ? 160 : mode === 'voiture' ? 0 : 40), changes, conn: changes ? num(o.conn) || 45 : 0, price: Math.round(num(o.price) || 0),
     label: [o.operator, o.name].filter(Boolean).join(' · ') || MODES[mode].label, depSt: o.depStation || A.n, arrSt: o.arrStation || B.n,
-    cancellable: !!o.cancellable, real: true, url: safeUrl(o.url), source: String(o.source || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !num(o.price), rt: o.rt || null,
+    cancellable: !!o.cancellable, real: true, url: safeUrl(o.url), source: String(o.source || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !num(o.price), rt: o.rt || null, agent: o.agent || '',
   }
 }
 function toStay(o, st, hh) {
@@ -306,7 +306,7 @@ function toStay(o, st, hh) {
 
 // Fiabilité du site, lien qui mène à la recherche (et non à l'accueil), classement prix + fiabilité.
 function tidy(opts, links, priceOf) {
-  opts.forEach((o) => { o.url = fixUrl(o.url, links); o.trust = trustOf(o.url, o.source) })
+  opts.forEach((o) => { o.url = fixUrl(o.url, links); o.trust = trustOf(o.url, o.source); if (o.agent && TRUST_LV[trustOf('', o.agent)].rank === 3) o.trust = 'prudence' }) // vendu par une agence peu fiable, même via un bon comparateur
   const out = rankOffers(opts, priceOf, S.prefs.priority === 'prix')
   const ok = out.filter((o) => TRUST_LV[o.trust].rank <= 1 && priceOf(o) > 0)
   if (ok.length) { const best = ok.reduce((a, b) => (priceOf(b) < priceOf(a) ? b : a)); best.bestPrice = true }
