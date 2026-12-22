@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '1.9'
+const VERSION = '2.0'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -508,7 +508,7 @@ function viewSheet() {
       <div class="facts"><div><small>Arrivée</small><b>${fmtDay(s.from)}</b><small>${s.checkin} – ${s.until === '24:00' ? '24 h/24' : s.until}</small></div><div><small>Départ</small><b>${fmtDay(addDays(s.from, s.nights))}</b><small>avant ${s.checkout}</small></div><div><small>Prix</small><b>${isReal(s) ? euro(s.total) : 'À chercher'}</b><small>${isReal(s) ? euro(s.priceNight) + '/nuit' : 'via les liens ci-dessous'}${s.units > 1 ? ' · ' + s.units + ' unités' : ''}</small></div></div>
       <div class="row-btns">${offerBtns(offers(t, hh, 'stay', sh.i), '')}</div>
       ${typeof liveStayHtml === 'function' ? liveStayHtml(t, sh.i) : ''}
-      <p class="hint">${s.real ? esc([s.kind, s.rating, s.note].filter(Boolean).join(' · ')) : esc(TIERS[s.tier].perks)} · ${s.cancellable ? 'annulation gratuite jusqu\'à 48 h avant' : 'non annulable'}.</p>
+      <p class="hint">${s.real ? esc([s.kind, s.rating, s.note].filter(Boolean).join(' · ')) : esc(TIERS[s.tier].perks)} · ${s.real ? (s.cancellable ? 'annulation gratuite (date limite à vérifier sur le site)' : 'annulation à vérifier sur le site') : s.cancellable ? 'annulation gratuite jusqu\'à 48 h avant' : 'non annulable'}.</p>
       <div class="row-btns"><button class="btn ${s.booked ? '' : 'primary'}" data-act="book" data-kind="stay" data-i="${sh.i}">${s.booked ? ICON.lock + ' Réservé (annuler le marquage)' : 'J\'ai réservé ce logement'}</button><button class="btn" data-act="sheet" data-s="stop" data-i="${sh.i}">Changer de formule</button></div>`
   } else if (sh.s === 'leg') {
     const l = t.legs[sh.i], o = l.opt, exp = legExpectedDate(t, sh.i)
@@ -852,7 +852,7 @@ const unb64u = (s) => { const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/')
 async function zip(u8, how) { const s = new Blob([u8]).stream().pipeThrough(how === 'in' ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw')); return new Uint8Array(await new Response(s).arrayBuffer()) }
 function sharePayload(t) {
   const hh = hhOf(t), tr = clone(t)
-  tr.legs.forEach((l) => { delete l.real; delete l.watch }); tr.stops.forEach((s) => { delete s.real; if (s.stay) delete s.stay.watch })
+  tr.legs.forEach((l) => { delete l.real; delete l.miss; delete l.watch; if (l.opt && l.opt.rt) l.opt = Object.assign({}, l.opt, { rt: Object.assign({}, l.opt.rt, { token: null }) }) }); tr.stops.forEach((s) => { delete s.real; delete s.miss; if (s.stay) delete s.stay.watch })
   delete tr.demo; delete tr.ignored
   const cities = {}; [tr.origin, ...tr.stops.map((s) => s.city)].forEach((k) => { if (S.custom && S.custom[k]) cities[k] = S.custom[k] })
   return { app: 'wayline', v: 1, trip: tr, hh: { name: hh.name, adults: hh.adults, children: hh.children }, cities }

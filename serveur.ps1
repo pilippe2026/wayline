@@ -9,7 +9,7 @@ $l = New-Object System.Net.HttpListener
 $l.Prefixes.Add($prefix)
 try { $l.Start() } catch { Write-Host "Port $port deja utilise : Wayline est probablement deja ouvert." -ForegroundColor Yellow; Start-Process $prefix; exit }
 Write-Host ""
-Write-Host "  Wayline V1.9 - Votre voyage multidestinations, sans conflit." -ForegroundColor Cyan
+Write-Host "  Wayline V2.0 - Votre voyage multidestinations, sans conflit." -ForegroundColor Cyan
 Write-Host "  Adresse : $prefix"
 Write-Host "  Laisse cette fenetre ouverte (reduis-la). Ferme-la pour arreter Wayline."
 Start-Process $prefix

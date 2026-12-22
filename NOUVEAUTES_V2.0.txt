@@ -1,0 +1,31 @@
+WAYLINE V2.0 – LES VRAIES OFFRES, SANS IA
+Base : WAYLINE V1.9.
+
+1. POURQUOI LA RECHERCHE N'ABOUTISSAIT PAS
+   - Wayline passait par Gemini gratuit avec la recherche Google. Google a retiré
+     cette recherche aux Gemini 3 gratuits, et fermé les Gemini 2.5 (les seuls qui
+     l'avaient encore) aux nouveaux utilisateurs.
+   - Même quand elle répondait, une IA recopie des pages web : elle ne voit pas les
+     prix du jour à vos dates.
+   - Un vol arrivant le lendemain décalait la première nuit : le logement déjà trouvé
+     était alors effacé.
+
+2. LA NOUVELLE SOURCE
+   Wayline interroge directement Google Flights (vols), Omio (trains et cars) et
+   Booking.com (logements ; Google Hotels en secours), avec les dates et les
+   voyageurs. L'accès passe par SerpApi (250 recherches gratuites par mois) et par
+   un petit relais gratuit (dossier relais/) qui garde la clé.
+   - Chaque trajet et chaque logement est cherché à part : un échec n'arrête plus
+     les autres, et sa raison est affichée.
+   - Trajets d'abord, logements ensuite, avec la vraie heure d'arrivée.
+   - Long-courrier : cherché en aller-retour, souvent moins cher que deux allers.
+   - « Tester » fait une vraie recherche de chaque sorte et montre le résultat.
+
+3. LIMITES CONNUES
+   - 250 recherches par mois : environ 25 à 40 voyages.
+   - Trains et cars : villes couvertes par Omio (surtout l'Europe). Ailleurs, les
+     liens préremplis restent disponibles.
+   - Les horaires d'accueil des logements ne sont pas fournis : à vérifier.
+
+4. TESTS
+   tests/test_v20.js : le vrai code du relais, avec les sites simulés.

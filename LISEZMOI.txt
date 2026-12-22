@@ -1,4 +1,4 @@
-WAYLINE V1.9 (BÊTA) – Votre voyage multidestinations, sans conflit.
+WAYLINE V2.0 (BÊTA) – Votre voyage multidestinations, sans conflit.
 ===================================================================
 
 Wayline assemble logements et trajets d'un voyage en plusieurs étapes, vérifie que
@@ -6,12 +6,11 @@ tout s'enchaîne (dates, horaires, accueil, correspondances, enfants) et propose
 trois scénarios complets pour décider vite. Toutes les destinations du monde :
 286 villes intégrées (hors ligne) et recherche en ligne de toutes les autres.
 
-VERSION BÊTA : VRAIES OFFRES (NOUVEAU EN V1.4)
-Wayline cherche lui-même sur le web les vrais trains, vols, cars et logements
-disponibles, avec prix, horaires et lien direct, et propose les meilleurs.
-À activer dans Réglages > « Recherches réelles » : Google Gemini gratuit pendant la bêta
-(comme ScaniBook), Claude ensuite (un seul réglage). Serveur relais ou clé.
-Tant qu'un élément n'a pas été cherché, il est marqué « Estimation ».
+VRAIES OFFRES (NOUVELLE SOURCE EN V2.0)
+Wayline interroge directement Google Flights (vols), Omio (trains, cars) et
+Booking.com (logements), à vos dates et pour vos voyageurs. Gratuit : 250 recherches
+par mois (compte SerpApi). À activer dans Réglages > « Vraies offres » : l'app guide
+la mise en place. Tant qu'un élément n'a pas été cherché, aucun montant n'est affiché.
 Confirmez toujours le prix sur le site du vendeur avant de payer. Les liens vers les offres ouvrent en revanche une vraie recherche, préremplie
 avec villes, dates et voyageurs (Skyscanner, BlaBlaCar, Booking.com, Airbnb, Rome2Rio, Google Maps).
 
@@ -42,4 +41,4 @@ Sans synchronisation : Réglages > Mes données > « Enregistrer une sauvegarde 
 puis sur l'autre appareil « Ouvrir une sauvegarde… ».
 
 NOUVEAUTÉS
-Voir NOUVEAUTES_V1.9.txt (et les fichiers NOUVEAUTES des versions précédentes).
+Voir NOUVEAUTES_V2.0.txt (et les fichiers NOUVEAUTES des versions précédentes).

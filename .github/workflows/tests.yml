@@ -33,3 +33,5 @@ jobs:
         run: node tests/test_v18.js
       - name: Recherches plus rapides (sans réflexion, mémoire 6 h, création immédiate)
         run: node tests/test_v19.js
+      - name: Vraies offres sans IA (relais, vols, trains, logements, cas d'échec)
+        run: node tests/test_v20.js
