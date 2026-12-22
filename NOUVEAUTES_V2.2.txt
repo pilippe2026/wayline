@@ -1,0 +1,11 @@
+WAYLINE V2.2 – LE RELAIS S'INSTALLE CORRECTEMENT
+Base : WAYLINE V2.1.
+
+1. INSTALLATION
+   Cloudflare pouvait publier l'application à la place du relais. Le dépôt indique
+   maintenant, à sa racine (wrangler.toml), que c'est le relais qu'il faut publier.
+2. VÉRIFICATION SIMPLE
+   L'adresse du relais, ouverte dans Safari, affiche « Relais Wayline en marche »
+   et dit si SERPAPI_KEY ou RELAIS_CODE manque (jamais leur valeur).
+3. MESSAGE PLUS CLAIR
+   Si l'adresse mène à autre chose que le relais, « Tester » le dit.

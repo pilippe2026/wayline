@@ -1,0 +1,7 @@
+# Cloudflare : ce dépôt publie LE RELAIS (relais/index.js), pas l'application, qui reste sur GitHub Pages.
+# Ce fichier est à la racine exprès : sans lui, Cloudflare publiait l'application à la place du relais.
+name = "wayline"
+main = "relais/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+keep_vars = true

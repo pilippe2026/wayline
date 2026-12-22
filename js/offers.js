@@ -22,7 +22,7 @@ const SR = {
   err: '', msg: '', left: null, timeout: 75000,
 }
 const srcReady = () => !!(/^https:\/\/[^/\s]+\.[^/\s]+/i.test(SR.url) && SR.code)
-const SRC_DEPLOY = 'https://deploy.workers.cloudflare.com/?url=https://github.com/pilippe2026/wayline/tree/main/relais'
+const SRC_DEPLOY = 'https://deploy.workers.cloudflare.com/?url=https://github.com/pilippe2026/wayline'
 
 /* ---------- Codes des villes ---------- */
 // Aéroports (codes IATA) pour Google Flights ; plusieurs aéroports séparés par une virgule. Sans aéroport : le plus proche.
@@ -58,7 +58,10 @@ async function srcGet(path, params) {
       clearTimeout(tm)
       if (!navigator.onLine) throw new SrcError('pas de connexion internet', true)
       if (a < 1) continue
-      throw e.name === 'AbortError' ? new SrcError('le site n\'a pas répondu à temps') : new SrcError('relais injoignable : vérifiez son adresse dans Réglages', true)
+      if (e.name === 'AbortError') throw new SrcError('le site n\'a pas répondu à temps')
+      // Quelque chose répond à cette adresse sans être le relais (par exemple l'application, installée par erreur) ?
+      const alive = await fetch(SR.url + '/', { mode: 'no-cors', cache: 'no-store' }).then(() => true, () => false)
+      throw new SrcError(alive ? 'une page répond à cette adresse, mais ce n\'est pas le relais' : 'aucun relais à cette adresse : vérifiez-la dans Réglages', true)
     }
     clearTimeout(tm)
     const e = d && d.error, msg = String((e && e.message) || (typeof e === 'string' ? e : '')), code = e && e.code
@@ -69,6 +72,7 @@ async function srcGet(path, params) {
     if (/run out of searches|searches? (limit|left)/i.test(msg)) throw new SrcError('les recherches gratuites du mois sont épuisées', true)
     if (r.status === 429) throw new SrcError('limite horaire de recherches atteinte : réessayez dans une heure', true)
     if (/hasn't returned any results|no results|didn't return any/i.test(msg)) return {}
+    if (!d && r.status < 500) throw new SrcError('une page répond à cette adresse, mais ce n\'est pas le relais', true) // le relais répond toujours en JSON
     if (r.status >= 500 && a < 1) continue
     if (!r.ok || !d || msg) throw new SrcError(msg ? 'refus du site : ' + msg.slice(0, 140) : 'le site a répondu une erreur (' + r.status + ')')
     return d
@@ -383,7 +387,7 @@ function srcSettingsHtml() {
       <li>Créez un compte gratuit sur ${link('https://serpapi.com/users/sign_up', 'serpapi.com')} et copiez votre clé (« Your Private API Key »).</li>
       <li>${link(SRC_DEPLOY, 'Installez le relais')} chez Cloudflare (gratuit). Collez la clé dans <b>SERPAPI_KEY</b> et inventez un code pour <b>RELAIS_CODE</b>.</li>
       <li>Copiez ici l'adresse obtenue (elle finit par workers.dev) et votre code, puis « Tester ».</li></ol></details>
-    <label class="field"><span>Adresse du relais</span><input id="src-url" data-src="url" value="${esc(LS.get(SRK.url))}" placeholder="https://wayline-relais.mon-compte.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></label>
+    <label class="field"><span>Adresse du relais</span><input id="src-url" data-src="url" value="${esc(LS.get(SRK.url))}" placeholder="https://wayline.mon-compte.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></label>
     <label class="field"><span>Code d'accès (RELAIS_CODE)</span><input id="src-code" data-src="code" type="password" value="" placeholder="${SR.code ? 'enregistré sur cet appareil' : 'le code que vous avez choisi'}" autocomplete="off"></label>
     <label class="check"><input type="checkbox" id="src-auto" data-src="auto" ${LV.auto ? 'checked' : ''}> Chercher les vraies offres dès la création d'un voyage</label>
     <label class="check"><input type="checkbox" id="src-wide" data-src="wide" ${SR.wide ? 'checked' : ''}> Comparer plusieurs sites (environ 15 à 40 voyages par mois ; sinon un seul site par trajet ou logement, pour économiser les recherches)</label>

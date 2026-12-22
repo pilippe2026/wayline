@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '2.1'
+const VERSION = '2.2'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
