@@ -1,5 +1,5 @@
 /* =====================================================================
-   WAYLINE – LE RELAIS DES VRAIES OFFRES (V2.1)
+   WAYLINE – LE RELAIS DES VRAIES OFFRES (V2.2)
    À quoi ça sert : la source des prix (SerpApi) refuse les appels venant directement d'une page web,
    et sa clé ne doit jamais se trouver dans l'application. Ce petit serveur gratuit (Cloudflare Workers)
    garde la clé et transmet les recherches de Wayline, rien d'autre. Il n'enregistre rien.
@@ -24,6 +24,11 @@ export default {
     const json = (status, o) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'content-type': 'application/json' } })
     const err = (status, code, message) => json(status, { error: { code, message } })
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors })
+    const home = new URL(req.url)
+    if (req.method === 'GET' && home.pathname === '/' && !req.headers.get('x-wayline-relais')) { // ouvert dans Safari : dit ce qui manque, jamais les valeurs
+      const li = (n) => `${env[n] ? '✔' : '✘ MANQUE :'} ${n}`
+      return new Response(`Relais Wayline en marche.\n${li('SERPAPI_KEY')}\n${li('RELAIS_CODE')}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
+    }
     if (!env.RELAIS_CODE) return err(500, 'config', 'RELAIS_CODE manque dans les secrets du relais')
     if ((req.headers.get('x-wayline-relais') || '') !== String(env.RELAIS_CODE).trim()) return err(403, 'code', 'Code d’accès au relais refusé')
     const url = new URL(req.url), path = url.pathname.replace(/\/+$/, ''), key = String(env.SERPAPI_KEY || '').trim()

@@ -53,6 +53,8 @@ globalThis.fetch = async (u) => { // les sites, vus du relais
   check((await ask('/offres?engine=omio')).status === 403, 'relais : refusé sans le code')
   check((await relay.fetch(new Request(RELAY + '/etat'), { SERPAPI_KEY: 'KEY' })).status === 500, 'relais : jamais ouvert à tous si le code n\'a pas été choisi')
   check((await ask('/offres?engine=google', { 'x-wayline-relais': CODE })).status === 400, 'relais : seulement les sources de voyage')
+  const acc = await (await relay.fetch(new Request(RELAY + '/'), { SERPAPI_KEY: 'KEY' })).text()
+  check(/✔ SERPAPI_KEY/.test(acc) && /MANQUE : RELAIS_CODE/.test(acc) && !/KEY'|: KEY\b/.test(acc), 'relais : ouvert dans un navigateur, il dit ce qui manque')
   const etat = await (await ask('/etat', { 'x-wayline-relais': CODE })).text()
   check(/247/.test(etat) && !/KEY|secret@/.test(etat), 'relais : dit les recherches restantes, ne laisse sortir ni clé ni e-mail')
   const srv = spawn(process.execPath, [path.join(__dirname, '..', 'serveur.mjs'), String(PORT)], { stdio: 'ignore' })
@@ -70,6 +72,13 @@ globalThis.fetch = async (u) => { // les sites, vus du relais
     await page.fill('#src-url', RELAY.replace('https://', '') + '/'); await page.fill('#src-code', 'faux'); await page.click('[data-act="src-test"]')
     await page.waitForFunction(() => /code d'accès au relais refusé/.test(document.getElementById('src-msg').textContent))
     check(true, '« Tester » : mauvais code expliqué')
+    await ctx.route('https://pas-le-relais.test/**', (r) => r.fulfill({ status: 200, headers: { 'content-type': 'text/html', 'access-control-allow-origin': /ouvert/.test(r.request().url()) ? '*' : 'https://autre.test' }, body: '<title>Wayline</title>' }))
+    for (const u of ['https://pas-le-relais.test', 'https://pas-le-relais.test/ouvert']) { // lecture bloquée par le navigateur (le cas réel), puis page lisible
+      await page.fill('#src-url', u); await page.click('[data-act="src-test"]')
+      await page.waitForFunction(() => /ce n'est pas le relais/.test(document.getElementById('src-msg').textContent), null, { timeout: 8000 })
+    }
+    check(true, 'une autre page à l\'adresse du relais : dit clairement, au lieu de « injoignable »')
+    await page.fill('#src-url', RELAY)
     await page.fill('#src-code', CODE); await page.click('[data-act="src-test"]')
     await page.waitForFunction(() => (document.getElementById('src-msg').textContent.match(/✔/g) || []).length === 6)
     check(/247 recherches restantes/.test(await page.textContent('#src-set')), '« Tester » : les 6 sites vérifiés un par un, recherches restantes affichées')
