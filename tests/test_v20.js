@@ -35,6 +35,14 @@ globalThis.fetch = async (u) => { // les sites, vus du relais
     if (mode === 'nobooking') return J({}, 500)
     return J({ properties: [{ name: 'Complet', price: '€ 10', extracted_price: 10, sold_out: true }, { name: 'Hôtel Réel', type: 'Hotel', location: 'Centre', rating: 8.6, reviews: 900, price: '€ 1,076.30', extracted_price: 1076.3, taxes_and_fees: '€ 20.70', free_cancellation: true, link: 'https://www.booking.com/hotel/x.html?checkin=1' }] })
   }
+  if (mode === 'nosky' && /^skyscanner_(f|h)/.test(p.engine)) return J({}, 500)
+  if (p.engine === 'skyscanner_autocomplete') return J({ suggestions: [{ name: p.q, id: '27539733', type: 'city' }] })
+  if (p.engine === 'skyscanner_flights') {
+    const leg = (d, dep, off, arr) => ({ departure_airport: { name: 'A', id: 'CDG', time: `${d} ${dep}` }, arrival_airport: { name: 'B', id: 'ICN', time: `${plus(d, off)} ${arr}` }, duration: 700, stops: 0, days_offset: off, airlines: [{ name: 'Air Test' }], flights: [{ flight_number: 'AT9' }], layovers: [] })
+    return J({ itineraries: [{ price: 990, legs: p.return_date ? [leg(p.outbound_date, '09:00', 1, '05:00'), leg(p.return_date, '12:00', 0, '18:00')] : [leg(p.outbound_date, '10:00', 0, '12:05')], booking_options: [{ agent: 'Gotogate', price: p.return_date ? 985 : 170, link: 'https://www.skyscanner.fr/g' }, { agent: 'Air France', price: p.return_date ? 990 : 172, link: 'https://www.skyscanner.fr/a' }] }] })
+  }
+  if (p.engine === 'airbnb') return J({ organic_results: [{ title: 'Appartement', name: 'Loft clair', extracted_price: 1300, rating: 4.9, bedrooms: 2, free_cancellation: true, link: 'https://www.airbnb.fr/rooms/1?check_in=x' }] })
+  if (p.engine === 'skyscanner_hotels') return J({ properties: [{ name: 'Hotel Reel', rating: 4.2, total_rate: { extracted_lowest: 1200 }, offers: [{ partner: 'Agoda', link: 'https://www.skyscanner.fr/h', total_rate: { extracted_lowest: 1100, extracted_with_taxes_fees: 1150 } }] }] })
   if (p.engine === 'google_hotels') return J({ properties: [{ name: 'Hôtel Secours', type: 'hotel', check_in_time: '3:00 PM', check_out_time: '11:00 AM', overall_rating: 4.3, total_rate: { extracted_lowest: 400 }, link: 'https://hotel.example/x' }] })
   return J({}, 404)
 }
@@ -63,12 +71,28 @@ globalThis.fetch = async (u) => { // les sites, vus du relais
     await page.waitForFunction(() => /code d'accès au relais refusé/.test(document.getElementById('src-msg').textContent))
     check(true, '« Tester » : mauvais code expliqué')
     await page.fill('#src-code', CODE); await page.click('[data-act="src-test"]')
-    await page.waitForFunction(() => (document.getElementById('src-msg').textContent.match(/✔/g) || []).length === 3)
-    check(/244 recherches restantes/.test(await page.textContent('#src-set')), '« Tester » : vols, trains et logements vérifiés un par un, recherches restantes affichées')
+    await page.waitForFunction(() => (document.getElementById('src-msg').textContent.match(/✔/g) || []).length === 6)
+    check(/247 recherches restantes/.test(await page.textContent('#src-set')), '« Tester » : les 6 sites vérifiés un par un, recherches restantes affichées')
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-reglages.png', fullPage: false })
     const mk = (txt) => page.evaluate((s) => { SR.err = ''; localStorage.removeItem('wayline.ia.cache'); const p = parseTrip(s), hh = hhOf(null), t = newTrip(p, 'paris'); t.hhId = hh.id; Object.assign(t, scenarios(t, hh, S.prefs)[0].trip, { id: t.id, created: t.created, hhId: hh.id }); S.trips.push(t); save(); R.view = 'trip'; R.tripId = t.id; R.tab = 'frise'; render() }, txt)
     const run = async () => { calls = []; await page.click('[data-act="live-trip"]'); await page.waitForFunction(() => LV.busy[trip().id] === undefined && !Object.keys(LV.busy).length, null, { timeout: 30000 }) }
     const D = (n) => plus(new Date().toISOString().slice(0, 10), n), fr = (iso) => new Date(iso + 'T00:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+    // V2.1 : plusieurs sites comparés
+    await mk(`Séoul 8 nuits du ${fr(D(50))} au ${fr(D(58))}, départ Paris`); await run()
+    let m = await page.evaluate(() => ({ n: pending(trip()).n, t: trip() }))
+    check(m.n === 0 && ['google_flights', 'skyscanner_flights', 'booking', 'airbnb', 'skyscanner_hotels'].every((e) => calls.some((c) => c.engine === e)), 'vols et logements cherchés sur plusieurs sites à la fois')
+    check(m.t.legs[0].real.opts.some((o) => o.source === 'Skyscanner' && /Vendu par Air France/.test(o.note)) && m.t.legs[0].real.opts.some((o) => o.source === 'Google Flights') && /Google Flights, Skyscanner/.test(m.t.legs[0].real.why), 'vols des deux sites côte à côte, vendeur fiable préféré à une agence à peine moins chère')
+    const st = m.t.stops[0].real.opts, reel = st.filter((o) => /r[ée]el/i.test(o.name))
+    check(reel.length === 1 && reel[0].total === 1097 && /aussi sur Skyscanner : 1.150 €/.test(reel[0].note) && st.some((o) => o.source === 'Airbnb' && o.total === 1300), 'même hôtel sur deux sites : une seule ligne, au meilleur prix ; Airbnb présent')
+    await page.evaluate(() => { const l = trip().legs[0], n = l.real.opts.findIndex((o) => o.source === 'Skyscanner'); if (l.opt.source !== 'Skyscanner') { R.sheet = { s: 'leg', i: 0 }; render(); document.querySelector(`[data-act="live-pick-leg"][data-n="${n}"]`).click() } })
+    await page.waitForFunction(() => trip().legs[1].opt.real && !Object.keys(LV.busy).length)
+    check(await page.evaluate(() => trip().legs[0].opt.price + trip().legs[1].opt.price) === 990, 'aller-retour Skyscanner : retour repris du même billet, total juste')
+    if (process.env.SHOT) { await page.evaluate(() => { R.sheet = { s: 'stay', i: 0 }; render() }); await page.screenshot({ path: process.env.SHOT + '-sites.png' }) }
+    await page.evaluate(() => { R.sheet = null; render() })
+    mode = 'nosky'; await mk(`Rome 3 nuits le ${fr(D(51))}, départ Paris`); await run(); mode = 'ok'
+    check(await page.evaluate(() => pending(trip()).n === 0 && /Skyscanner : le site a répondu une erreur/.test(trip().legs[0].real.why)), 'un site en panne : les autres suffisent, et c\'est dit')
+    // La suite vérifie le mode économe (un seul site par élément)
+    await page.evaluate(() => localStorage.setItem('wayline.src.wide', '0'))
     // Long-courrier : le cas qui échouait
     await mk(`Séoul 8 nuits du ${fr(D(40))} au ${fr(D(48))}, départ Paris`); await run()
     let r = await page.evaluate(() => ({ n: pending(trip()).n, k: knownPrice(trip()), t: trip(), e: expectedStay(trip(), 0) }))
