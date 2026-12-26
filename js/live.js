@@ -16,7 +16,7 @@
 const LVK = { provider: 'wayline.ia.provider', gkey: 'wayline.ia.gkey', gmodel: 'wayline.ia.gmodel', geco: 'wayline.ia.geco', key: 'wayline.ia.key', relay: 'wayline.ia.relay', code: 'wayline.ia.code',
   model: 'wayline.ia.model', ceco: 'wayline.ia.ceco', auto: 'wayline.ia.auto', use: 'wayline.ia.use', models: 'wayline.ia.models', dead: 'wayline.ia.dead' }
 const LV = {
-  CLAUDE: [['claude-opus-5-5', 'Claude Opus 5.5 (meilleures recherches)'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5 (plus économique)'], ['claude-haiku-5-5', 'Claude Haiku 5.5 (le moins cher)']],
+  CLAUDE: [['claude-opus-5-6', 'Claude Opus 5.6 (meilleures recherches)'], ['claude-sonnet-5-6', 'Claude Sonnet 5.6 (plus économique)'], ['claude-haiku-5-5', 'Claude Haiku 5.5 (le moins cher)']],
   /* prix publics, dollars par million de jetons (entrée, sortie) : coût estimé au tarif payant (0 € avec une clé Gemini gratuite) */
   PRICE: [[/haiku/, 0.10, 0.50], [/sonnet/, 2, 10], [/opus/, 4, 20], [/gemini-2\.5-flash-lite/, 0.10, 0.40], [/gemini-2\.5-flash/, 0.30, 2.50], [/flash-lite/, 0.30, 2.50], [/flash/, 0.75, 3.75], [/pro/, 2, 12]], USD_EUR: 0.92,
   WEB: { claude: 0.01, gemini: 0 },
@@ -55,7 +55,7 @@ const gok = (m) => !GM.dead[m]
 const gdefMain = () => GM.list.find((m) => gfam(m) === 'main' && gstable(m) && gok(m)) || GM.list.find(gok) || GDEF[0]
 const gdefEco = () => GM.list.find((m) => gfam(m) === 'eco' && gstable(m) && gok(m)) || ''
 function mainModel() {
-  if (LV.provider === 'claude') return LS.get(LVK.model) || 'claude-opus-5-5'
+  if (LV.provider === 'claude') return LS.get(LVK.model) || 'claude-opus-5-6'
   const m = LS.get(LVK.gmodel); return m && gok(m) ? m : gdefMain()
 }
 function ecoModel() {
@@ -100,11 +100,11 @@ async function gmodels(force) { // modèles réellement proposés par Google pou
 
 /* ---------- Le point d'entrée : recherche web avec le fournisseur choisi ---------- */
 /* Mémoire des recherches (V1.9) : la même recherche refaite dans les 6 heures répond tout de suite, sans appel. */
-const CACHE_K = 'wayline.ia.cache', CACHE_MS = 6 * 3600 * 1000
-function cacheGet(k) { const c = LS.json(CACHE_K) || {}, x = c[k]; return x && Date.now() - x.at < CACHE_MS ? x.o : null }
+const CACHE_K = 'wayline.ia.cache', CACHE_MS = 6 * 3600 * 1000, KEEP_MS = 24 * 3600 * 1000 // les offres des sites se gardent 24 h, chaque recherche étant comptée
+function cacheGet(k, ms = CACHE_MS) { const c = LS.json(CACHE_K) || {}, x = c[k]; return x && Date.now() - x.at < ms ? x.o : null }
 function cachePut(k, o) {
   const c = LS.json(CACHE_K) || {}; c[k] = { at: Date.now(), o }
-  const keys = Object.keys(c).filter((x) => Date.now() - c[x].at < CACHE_MS).sort((a, b) => c[b].at - c[a].at).slice(0, 30)
+  const keys = Object.keys(c).filter((x) => Date.now() - c[x].at < KEEP_MS).sort((a, b) => c[b].at - c[a].at).slice(0, 80)
   const out = {}; keys.forEach((x) => (out[x] = c[x])); LS.set(CACHE_K, JSON.stringify(out))
 }
 async function claudeWeb(task, system, prompt) {
@@ -299,7 +299,7 @@ function toStay(o, st, hh) {
     name: String(o.name), q: String(o.neighborhood || o.type || ''), kind: String(o.type || ''), units: Math.max(1, Math.round(num(o.rooms) || 1)),
     priceNight: Math.round(num(o.pricePerNight) || total / Math.max(1, s.nights)), total: Math.round(total),
     checkin: hm(o.checkin) != null ? fmtTime(hm(o.checkin)) : s.checkin, until: hm(o.checkinUntil) != null ? fmtTime(hm(o.checkinUntil)) : s.until,
-    checkout: hm(o.checkout) != null ? fmtTime(hm(o.checkout)) : s.checkout, cancellable: !!o.cancellable, booked: false,
+    checkout: hm(o.checkout) != null ? fmtTime(hm(o.checkout)) : s.checkout, inKnown: hm(o.checkin) != null, untilKnown: hm(o.checkinUntil) != null, outKnown: hm(o.checkout) != null, ref: '', paid: null, addr: '', cancellable: !!o.cancellable, booked: false,
     real: true, url: safeUrl(o.url), source: String(o.source || ''), rating: String(o.rating || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !total,
   })
 }
@@ -328,7 +328,7 @@ function applyStay(t, i, res, apply, hh) {
   const st = t.stops[i]
   const opts = tidy((res.offers || []).map((o) => toStay(o, st, hh)).filter(Boolean), stayLinks(t, hh, i), (o) => o.total)
   st.real = { from: st.stay.from, nights: st.stay.nights, at: new Date().toISOString(), opts, why: String(res.why || '') }
-  if (apply && opts.length && !st.stay.booked) st.stay = Object.assign({}, opts[0])
+  if (apply && opts.length && !st.stay.booked) { const priced = opts.filter((o) => !o.noPrice); st.stay = Object.assign({}, priced.length ? pickRealStay(priced, t.strategy || 'calm') : opts[0]) } // même choix que l'écran « Choix »
   return opts.length
 }
 async function searchLeg(tripId, i, apply, bg, quiet) {
@@ -406,14 +406,17 @@ async function searchTrip(tripId, bg) {
 function refresh() { if (!R.sheet || ['leg', 'stay', 'stop'].includes(R.sheet.s)) render() }
 
 /* ---------- Interface ---------- */
-const realTag = (x) => x && x.real ? `<span class="tag ok" title="${esc(x.source || '')}">Offre réelle · ${new Date(x.checked).toLocaleDateString('fr-FR')}</span>${x.trust && x.trust !== 'officiel' && x.trust !== 'fiable' ? trustTag(x.trust) : ''}` : ''
+const isOld = (x) => Date.now() - Date.parse(x.checked) > 48 * 3600 * 1000
+const deltaTag = (x) => { const p = x.total != null ? x.total : x.price, d = x.before ? p - x.before : 0; return d ? `<span class="tag ${d < 0 ? 'ok' : 'warn'}">${d < 0 ? 'Baisse' : 'Hausse'} de ${euro(Math.abs(d))}</span>` : '' }
+const realTag = (x) => x && x.real ? `<span class="tag ${isOld(x) ? 'warn' : 'ok'}" title="${esc(x.source || '')}">${isOld(x) ? 'Prix à revérifier' : 'Offre réelle'} · ${new Date(x.checked).toLocaleDateString('fr-FR')}</span>${deltaTag(x)}${x.trust && x.trust !== 'officiel' && x.trust !== 'fiable' ? trustTag(x.trust) : ''}` : ''
 function liveBanner(t) {
   const p = pending(t), busy = LV.busy[t.id]
   if (busy) return `<div class="banner info live-b"><span class="spin"></span><div><b>Recherche des vraies offres…</b><small>${LV.pauseUntil ? `Pause demandée par Google (offre gratuite : quelques recherches par minute). Reprise automatique dans <b id="live-pause">${Math.max(0, Math.ceil((LV.pauseUntil - Date.now()) / 1000))}</b> s.` : `Encore ${busy} élément${busy > 1 ? 's' : ''} à chercher.`} Vous pouvez continuer à utiliser l'app.</small></div></div>`
   if (!p.n) return ''
+  if (t.dateGuessed && liveReady()) return `<div class="banner info live-b">${ICON.info}<div><b>Quand partez-vous ?</b><small>Vous n'avez pas donné de date. Choisissez-la avant de chercher : une recherche à une mauvaise date serait perdue.</small><input class="date-in" type="date" value="${t.start}" data-change="trip-start" aria-label="Date de départ"> <button class="btn sm" data-act="date-ok">Garder le ${fmtShort(t.start)}</button></div></div>`
   return `<div class="banner warn live-b">${ICON.spark}<div><b>${p.n} prix réel${p.n > 1 ? 's' : ''} à chercher</b><small>${liveReady() ? 'Wayline peut chercher les vrais horaires, prix et logements disponibles.' : 'Activez les recherches réelles : Wayline trouve les vrais horaires, prix et logements disponibles. En attendant, les liens ouvrent la recherche déjà remplie sur chaque site.'}</small>
     ${missHtml(t)}${LV.lastErr && !srcReady() ? `<small>Dernière recherche : ${esc(LV.lastErr)}.</small>` : ''}
-    <button class="btn sm primary" data-act="live-trip">${liveReady() ? 'Chercher les vraies offres' : 'Activer les recherches réelles'}</button>${aiReady() && !srcReady() ? ' <button class="btn sm" data-act="src-open">Passer à la source directe</button>' : ''}</div></div>`
+    <button class="btn sm primary" data-act="live-trip">${liveReady() ? 'Chercher les vraies offres' : 'Activer les recherches réelles'}</button>${srcReady() ? `<small class="cost">${costTxt(t)}</small>` : ''}${aiReady() && !srcReady() ? ' <button class="btn sm" data-act="src-open">Passer à la source directe</button>' : ''}</div></div>`
 }
 function liveLegHtml(t, i) {
   const l = t.legs[i], k = t.id + ':leg:' + i
@@ -424,7 +427,7 @@ function liveLegHtml(t, i) {
   return `${head}${r.why ? `<p class="hint">${esc(r.why)}</p>` : ''}<div class="opts">${r.opts.map((x, n) => `<button class="opt ${l.opt && l.opt.key === x.key ? 'on' : ''} ${S.prefs.modes[x.mode] ? '' : 'off'}" data-act="live-pick-leg" data-i="${i}" data-n="${n}" ${l.booked ? 'disabled' : ''}>
       <div class="om">${modeIcon(x.mode)}</div><div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''}` : ' · direct'}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}${x.source ? ' · ' + esc(x.source) : ''}${x.note ? ' · ' + esc(x.note) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}</span></div>
       <span>${x.noPrice ? 'prix ?' : euro(x.price)}</span></button>`).join('')}</div>
-    <p class="hint">Trouvé le ${new Date(r.at).toLocaleString('fr-FR')}. Les prix bougent : confirmez sur le site avant de payer. <button class="link sm" data-act="live-leg" data-i="${i}">Relancer</button></p>`
+    <p class="hint">Trouvé le ${new Date(r.at).toLocaleString('fr-FR')}. Les prix bougent : confirmez sur le site avant de payer. <button class="link sm" data-act="live-leg" data-i="${i}">Relancer</button></p>${moreHtml('leg', t, i)}`
 }
 function liveStayHtml(t, i) {
   const st = t.stops[i], k = t.id + ':stay:' + i
@@ -433,9 +436,9 @@ function liveStayHtml(t, i) {
   const head = `<h3>Vrais logements ${realTag(st.stay)}</h3>`
   if (!r) return `${head}<button class="btn primary wide" data-act="live-stay" data-i="${i}" ${st.stay && st.stay.booked ? 'disabled' : ''}>${ICON.spark} Chercher les logements disponibles</button>`
   return `${head}${r.why ? `<p class="hint">${esc(r.why)}</p>` : ''}<div class="opts">${r.opts.map((x, n) => `<button class="opt ${st.stay && st.stay.real && st.stay.name === x.name ? 'on' : ''}" data-act="live-pick-stay" data-i="${i}" data-n="${n}" ${st.stay && st.stay.booked ? 'disabled' : ''}>
-      <div><b>${esc(x.name)}</b><small>${esc([x.kind, x.q, x.rating].filter(Boolean).join(' · '))} · ${x.cancellable ? 'annulable' : 'non annulable'}</small><small class="st">${esc(x.source || '')}${x.note ? ' · ' + esc(x.note) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}</span></div>
+      <div><b>${esc(x.name)}</b><small>${esc([x.kind, x.q, x.rating].filter(Boolean).join(' · '))} · ${x.cancellable ? 'annulable' : 'annulation à vérifier'}</small><small class="st">${esc(x.source || '')}${x.note ? ' · ' + esc(x.note) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}</span></div>
       <span>${x.noPrice ? 'prix ?' : euro(x.total)}</span></button>`).join('')}</div>
-    <p class="hint">Trouvé le ${new Date(r.at).toLocaleString('fr-FR')}. Disponibilités et prix à confirmer sur le site. <button class="link sm" data-act="live-stay" data-i="${i}">Relancer</button></p>`
+    <p class="hint">Trouvé le ${new Date(r.at).toLocaleString('fr-FR')}. Disponibilités et prix à confirmer sur le site. <button class="link sm" data-act="live-stay" data-i="${i}">Relancer</button></p>${moreHtml('stay', t, i)}`
 }
 function liveOffer(x) { return x && x.real && x.url ? { p: x.source || 'Voir l\'offre', url: x.url, why: x.trust ? (TRUST_LV[x.trust] || {}).n : '' } : null }
 function liveSettingsHtml() {
@@ -448,8 +451,7 @@ function liveSettingsHtml() {
   const main = mainModel(), eco = ecoModel(), nw = gnewer()
   const opts = gem ? [...new Set([...GM.list.filter(gok), main])].map((m) => [m, m]) : LV.CLAUDE
   const ecoSel = gem ? LS.get(LVK.geco) : LS.get(LVK.ceco)
-  const wrap = srcReady() ? (h) => `<details class="cl-how"><summary>Recherche par IA (secours, plus nécessaire)</summary>${h}</details>` : (h) => h
-  return srcSettingsHtml() + wrap(`<section id="lv-set"><h2>Secours : recherche par IA</h2>
+  return `<section id="lv-set"><h2>Secours : recherche par IA</h2>
     <p class="hint">Moins fiable : depuis juillet 2026, Google refuse la recherche web aux nouvelles clés Gemini gratuites. Préférez « Vraies offres » ci-dessus.</p>
     <p class="hint">Wayline cherche lui-même les vrais trains, vols, cars et logements disponibles, avec prix, horaires et liens de réservation, puis vous propose les meilleurs. Comme l'IA de ScaniBook.</p>
     <h3>Fournisseur</h3>
@@ -465,7 +467,7 @@ function liveSettingsHtml() {
     <div class="row-btns"><button class="btn primary" data-act="live-test">Tester</button>${LV.key || LV.gkey || LV.code ? '<button class="btn sm" data-act="live-forget">Oublier les clés et le code</button>' : ''}</div>
     <p class="hint" id="lv-msg" aria-live="polite">${esc(LV.msg)}</p>
     <p class="hint">${aiReady() ? `État : <b>activée</b> (${gem ? 'Gemini' : 'Claude'}, ${LV.relay ? 'serveur relais' : 'clé sur cet appareil'}).` : 'État : <b>désactivée</b>.'}${u ? ` Consommation depuis le ${new Date(u.since).toLocaleDateString('fr-FR')} : ${u.n} recherche${u.n > 1 ? 's' : ''}, environ ${u.eur.toFixed(2).replace('.', ',')} € au tarif payant${gem ? ' (0 € avec une clé gratuite)' : ''}.` : ''}</p>
-  </section>`)
+  </section>`
 }
 function liveSave() {
   const v = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : null }
@@ -482,6 +484,7 @@ function liveSave() {
 root.addEventListener('change', (e) => { if (e.target.dataset && e.target.dataset.live) liveSave() })
 
 Object.assign(ACTIONS, {
+  'date-ok': () => { const t = trip(); delete t.dateGuessed; save(); render(); if (LV.auto) searchTrip(t.id, true) },
   'live-trip': () => { if (!liveReady()) { R.view = 'settings'; render(); setTimeout(() => { const el = document.getElementById('src-set'); if (el) el.scrollIntoView({ behavior: 'smooth' }) }, 50); return } searchTrip(R.tripId) },
   // « Chercher » / « Relancer » sur un élément : toujours une recherche neuve (pas la mémoire des 6 heures).
   'src-open': () => { R.view = 'settings'; render(); setTimeout(() => { const el = document.getElementById('src-set'); if (el) el.scrollIntoView({ behavior: 'smooth' }) }, 50) },
@@ -514,12 +517,12 @@ Règles :
 - Pour une fête ou des vacances scolaires (Noël, Pâques, Toussaint, vacances d'hiver en France…), donne la vraie date de début .
 - Mets null pour tout ce qui n'est pas dit. Réponds uniquement par un objet JSON valide, sans texte autour.`
 async function aiParse(text) {
-  if (!aiReady()) return null
+  if (!aiReady() && !iaOn()) return null
   const today = todayIso()
   const prompt = `Aujourd'hui : ${today}. Ville habituelle de l'utilisateur : ${CITIES[S.homeCity] ? CITIES[S.homeCity].n : 'Paris'}.
 Demande : « ${String(text).slice(0, 600)} »
 Format : {"origin":null,"stops":[{"city":"","country":"","nights":null}],"start":"AAAA-MM-JJ ou null","totalNights":null,"oneWay":false}`
-  const r = await Promise.race([claudeWeb('lecture', PARSE_SYS, prompt), new Promise((_, rej) => setTimeout(() => rej(new Error('délai')), 25000))])
+  const r = await Promise.race([iaOn() ? iaCall('lecture', { demande: String(text).slice(0, 600), aujourdhui: today, ville: CITIES[S.homeCity] ? CITIES[S.homeCity].n : 'Paris' }) : claudeWeb('lecture', PARSE_SYS, prompt), new Promise((_, rej) => setTimeout(() => rej(new Error('délai')), 25000))])
   if (!r || !Array.isArray(r.stops) || !r.stops.length) return null
   const local = parseTrip(text, today)
   const place = async (name) => { if (!name) return null; const n = String(name); return resolveCity(n) || ((findCities(n).found[0] || {}).k) || (await geocode(n)) }
@@ -544,5 +547,5 @@ createTrip = async function (text) {
   const before = new Set(S.trips.map((t) => t.id))
   await createTrip0(text)
   const t = S.trips.find((x) => !before.has(x.id))
-  if (t && liveReady() && LV.auto) searchTrip(t.id, true) // tâche de fond : modèle éco
+  if (t && liveReady() && LV.auto && !t.dateGuessed) searchTrip(t.id, true) // tâche de fond : modèle éco
 }

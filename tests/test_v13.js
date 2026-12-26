@@ -40,7 +40,7 @@ async function device(browser, name) {
 }
 const act = (page, a) => page.click(`[data-act="${a}"]`)
 async function connect(page, dev) {
-  if (!(await page.$('#cl-owner'))) await act(page, 'go-settings')
+  if (!(await page.$('#cl-owner'))) await act(page, 'go-settings'); await page.evaluate(() => { R.open.cloud = true; render() }) // section repliée depuis la V2.3
   await page.fill('#cl-owner', 'moi'); await page.fill('#cl-token', 'github_pat_TEST'); await page.fill('#cl-device', dev)
   await page.$eval('#cl-device', (e) => e.dispatchEvent(new Event('change', { bubbles: true })))
   await act(page, 'cloud-test')

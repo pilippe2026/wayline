@@ -242,7 +242,7 @@ function checkTrip(trip, hh, prefs, ignored) {
       const tail = missing.every((d) => d >= addDays(s.from, s.nights))
       if (tail && st.nights - missing.length >= 1) fixes.push({ label: `Raccourcir l'étape à ${st.nights - missing.length} nuit${st.nights - missing.length > 1 ? 's' : ''}`, run: (t) => { t.stops[i].nights -= missing.length } })
       add({ key: `gap-${i}-${missing.join()}`, level: 'bad', where: { t: 'stay', i }, title: `${missing.length > 1 ? missing.length + ' nuits' : 'Une nuit'} sans logement à ${C.n}`,
-        why: `${s.booked ? 'Votre logement réservé' : 'Votre logement'} couvre du ${fmtShort(s.from)} au ${fmtShort(addDays(s.from, s.nights))}, mais vous êtes à ${C.n} du ${fmtShort(e.from)} au ${fmtShort(addDays(e.from, e.nights))}. Nuit${missing.length > 1 ? 's' : ''} non couverte${missing.length > 1 ? 's' : ''} : ${missing.map(fmtDay).join(', ')}.${s.booked ? (s.cancellable ? ' La réservation est modifiable sans frais.' : ' Attention : la réservation n\'est pas annulable.') : ''}`, fixes })
+        why: `${s.booked ? 'Votre logement réservé' : 'Votre logement'} couvre du ${fmtShort(s.from)} au ${fmtShort(addDays(s.from, s.nights))}, mais vous êtes à ${C.n} du ${fmtShort(e.from)} au ${fmtShort(addDays(e.from, e.nights))}. Nuit${missing.length > 1 ? 's' : ''} non couverte${missing.length > 1 ? 's' : ''} : ${missing.map(fmtDay).join(', ')}.${s.booked ? (s.cancellable ? ' La réservation est annulable.' : s.real ? ' Vérifiez les conditions d\'annulation.' : ' Attention : la réservation n\'est pas annulable.') : ''}`, fixes })
     } else if (extra.length) {
       add({ key: `extra-${i}-${extra.join()}`, level: 'warn', where: { t: 'stay', i }, title: `Logement payé pour ${extra.length > 1 ? extra.length + ' nuits inutilisées' : 'une nuit inutilisée'} à ${C.n}`,
         why: `Le logement court jusqu'au ${fmtShort(addDays(s.from, s.nights))} alors que vous quittez ${C.n} le ${fmtShort(addDays(e.from, e.nights))}.`, fixes: [adjust] })
@@ -267,7 +267,7 @@ function checkTrip(trip, hh, prefs, ignored) {
     if (l.date !== exp) {
       const same = pickSame(legOptions(l.from, l.to, exp, hh), o)
       add({ key: `date-${i}-${l.date}`, level: 'bad', where: { t: 'leg', i }, title: `Le ${name} part le mauvais jour`,
-        why: `${l.booked ? 'Votre billet réservé' : 'Ce trajet'} part le ${fmtDay(l.date)}, mais vous quittez ${CITIES[l.from].n} le ${fmtDay(exp)}.${l.booked ? (o.cancellable ? ' Le billet est échangeable.' : ' Le billet n\'est pas échangeable : un nouveau billet sera nécessaire.') : ''}`,
+        why: `${l.booked ? 'Votre billet réservé' : 'Ce trajet'} part le ${fmtDay(l.date)}, mais vous quittez ${CITIES[l.from].n} le ${fmtDay(exp)}.${l.booked ? (o.cancellable ? ' Le billet est échangeable.' : o.real ? ' Vérifiez les conditions d\'échange.' : ' Le billet n\'est pas échangeable : un nouveau billet sera nécessaire.') : ''}`,
         fixes: same ? [{ label: `Prendre le même trajet le ${fmtShort(exp)} (${euro(same.price)})`, run: (t) => { t.legs[i].opt = same; t.legs[i].date = exp; t.legs[i].booked = false } }] : [] })
       return
     }
@@ -278,7 +278,13 @@ function checkTrip(trip, hh, prefs, ignored) {
     const st = i < trip.stops.length ? trip.stops[i].stay : null
     if (st && !(o.arrOff > 0 && CITIES[l.from].far !== CITIES[l.to].far)) {
       const until = toMin(st.until)
-      if (o.arr > until - 1 + o.arrOff * 0 && (o.arrOff > 0 || o.arrMin > until)) {
+      // Vraie offre dont le site ne donne pas l'heure limite d'accueil : on prévient, sans inventer de conflit.
+      const guess = st.real && !st.untilKnown, late = o.arrOff > 0 ? o.arrMin < 6 * 60 : o.arrMin >= 21 * 60
+      if (guess && late) {
+        add({ key: `latecheck-${i}-${o.key}`, level: 'warn', where: { t: 'leg', i }, title: `Arrivée à ${fmtTime(o.arrMin)} : prévenez votre logement`,
+          why: `Le ${name} arrive tard et le site ne précise pas jusqu'à quelle heure « ${st.name} » accueille. Vérifiez avant de payer.`, fixes: [] })
+      }
+      if (!guess && o.arr > until - 1 && (o.arrOff > 0 || o.arrMin > until)) {
         const fixes = []
         const x = alt((a) => a.arrOff === 0 && a.arrMin <= until - 45)
         if (x) fixes.push(take(x))
@@ -355,6 +361,16 @@ function scoreOpt(o, strat, hh, until) {
   if (o.mode === 'voiture') s += o.door * 0.3
   return s
 }
+// Vraies offres déjà trouvées pour ce trajet ou ce logement, si elles concernent encore les bonnes dates.
+const realLegOpts = (l, date) => (l.real && l.real.date === date ? l.real.opts.filter((o) => !o.noPrice) : [])
+const realStayOpts = (st, e) => (st.real && st.real.from === e.from && st.real.nights === e.nights ? st.real.opts.filter((o) => !o.noPrice) : [])
+const score10 = (s) => { const m = /^(\d+(?:[.,]\d+)?)\s*\/\s*(5|10)/.exec(String(s.rating || '')); return m ? Number(m[1].replace(',', '.')) * (m[2] === '5' ? 2 : 1) : 7 }
+function pickRealStay(opts, strat) {
+  const min = Math.min(...opts.map((o) => o.total)), val = (o) => (strat === 'cheap' ? o.total : strat === 'calm' ? o.total / min - score10(o) * 0.55 : o.total / min - score10(o) * 0.25) + (o.trust === 'prudence' ? (strat === 'cheap' ? o.total * 0.15 : 0.5) : 0)
+  return opts.slice().sort((a, b) => val(a) - val(b))[0]
+}
+// Aller et retour d'un même billet : indissociables, on les garde tels quels dans chaque scénario.
+const isRoundTicket = (t, l) => !!(l.opt && l.opt.real && (l.opt.rt || t.legs.some((x) => x !== l && x.opt && x.opt.real && x.opt.rt && x.opt.rt.ret === l.date && x.from === l.to && x.to === l.from)))
 function buildScenario(trip, hh, prefs, strat) {
   const t = clone(trip)
   rebuildLegs(t)
@@ -363,11 +379,14 @@ function buildScenario(trip, hh, prefs, strat) {
   t.legs.forEach((l, i) => {
     if (l.booked) return
     const date = legExpectedDate(t, i), until = i < t.stops.length ? toMin(TIERS[(t.stops[i].stay || {}).tier || tier].until) : 1440
-    const opts = acceptedOpts(legOptions(l.from, l.to, date, hh), prefs)
-    l.opt = opts.sort((a, b) => scoreOpt(a, strat, hh, until) - scoreOpt(b, strat, hh, until))[0] || null
+    if (l.date === date && isRoundTicket(trip, trip.legs[i] || l)) return
+    // Les scénarios se composent des vraies offres dès qu'elles sont là : aucune recherche de plus, et des prix comparables.
+    const off = trip.legs[i] && trip.legs[i].opt ? trip.legs[i].opt.arrOff : 0, found = acceptedOpts(realLegOpts(l, date), prefs), sameNight = found.filter((o) => o.arrOff === off)
+    const opts = sameNight.length ? sameNight : found.length ? found : acceptedOpts(legOptions(l.from, l.to, date, hh), prefs)
+    l.opt = opts.slice().sort((a, b) => scoreOpt(a, strat, hh, until) - scoreOpt(b, strat, hh, until))[0] || null
     l.date = date
   })
-  t.stops.forEach((st, i) => { if (!st.stay.booked) { const e = expectedStay(t, i); st.stay = makeStay(st.city, st.stay.tier, e.from, e.nights, hh) } })
+  t.stops.forEach((st, i) => { if (!st.stay.booked) { const e = expectedStay(t, i), found = realStayOpts(st, e); st.stay = found.length ? Object.assign({}, pickRealStay(found, strat)) : makeStay(st.city, st.stay.tier, e.from, e.nights, hh) } })
   t.strategy = strat
   t.extras = (t.extras || []).filter((x) => t.legs[x.leg] && t.legs[x.leg].booked)
   return t
@@ -393,6 +412,10 @@ function modesSummary(t) {
 function whyText(s, hh, prefs, list) {
   const c = hhCounts(hh), cheapest = Math.min(...list.map((x) => x.tot.price)), fastest = Math.min(...list.map((x) => x.tot.travel))
   const cmp = s.tot.price > cheapest ? ` ${euro(s.tot.price - cheapest)} de plus que le moins cher.` : ''
+  if (s.trip.stops.some((x) => x.stay && x.stay.real)) { // vraies offres : on décrit ce qui est réellement choisi
+    const head = { cheap: 'Les offres les moins chères parmi celles trouvées', fast: `Le moins de temps en transport : ${fmtDur(s.tot.travel)} porte-à-porte`, calm: 'Les trajets les plus simples et les logements les mieux notés, sans oublier le prix' }[s.key]
+    return `${head} (${modesSummary(s.trip)}). Logements : ${s.trip.stops.map((x) => (x.stay ? x.stay.name + (x.stay.rating ? ', ' + x.stay.rating : '') : '')).filter(Boolean).join(' ; ')}.`
+  }
   if (s.key === 'cheap') return `Le prix le plus bas pour ${hhLabel(hh)} : ${modesSummary(s.trip)}, studios non annulables.${s.bad + s.warn ? ` À vérifier : ${s.bad + s.warn} point${s.bad + s.warn > 1 ? 's' : ''} sur la frise.` : ''}`
   if (s.key === 'fast') return `Le moins de temps en transport : ${fmtDur(s.tot.travel)} porte-à-porte au total (${modesSummary(s.trip)}), hôtels avec réception 24 h/24.${cmp}`
   return `Le moins de fatigue${c.kids.length ? ' pour les enfants' : ''} : ${s.tot.changes ? s.tot.changes + ' changement' + (s.tot.changes > 1 ? 's' : '') : 'aucun changement'}, arrivées avant la fermeture de l'accueil, ${c.persons > 2 ? 'appartements 2 chambres' : 'hôtels'} annulables.${s.tot.travel > fastest ? ` ${fmtDur(s.tot.travel - fastest)} de transport en plus que le plus rapide.` : ''}${cmp}`
@@ -403,6 +426,7 @@ function flexPrices(trip, hh) {
   if (trip.legs.some((l) => l.booked) || trip.stops.some((s) => s.stay && s.stay.booked)) return null
   return [-2, -1, 0, 1, 2].map((k) => {
     const t = clone(trip)
+    t.estimate = true // comparaison d'estimations entre elles : ne pas y mêler de vrais prix
     t.start = addDays(trip.start, k)
     t.legs.forEach((l) => (l.date = null))
     sync(t, hh, true)
@@ -451,8 +475,22 @@ const HOLIDAYS = [
   { re: / (grandes vacances|vacances d ete|cet ete|l ete prochain|en ete|pendant l ete) /, label: 'l\'été', at: (y) => ({ start: satBefore(`${y}-07-11`), nights: null }) },
 ]
 const MONTH_RE = '(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)'
+// « 12/05 » ou « 12/05/2027 » → « 12 mai » (jour/mois, à la française).
+const DMY = (s) => String(s).replace(/(^|[^\d/])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\d/])/g, (all, p, d, m, y) => (Number(d) >= 1 && Number(d) <= 31 && Number(m) >= 1 && Number(m) <= 12 ? `${p}${Number(d)} ${MONTHS[Number(m) - 1]}${y ? ' ' + (y.length === 2 ? '20' + y : y) : ''}` : all))
+// « budget 1 500 € », « moins de 800 euros », « 400 € par personne ».
+function parseBudget(text) {
+  const t = norm(text).replace(/[\u00a0\u202f]/g, ' ')
+  const m = /(\d{1,3}(?:[ .]\d{3})+|\d{2,6}) ?(?:€|euros?\b|eur\b)/.exec(t) || /budget (?:total |max(?:imum|i)? |de |d |environ |autour de |: ?)*(\d{1,3}(?:[ .]\d{3})+|\d{3,6})(?! ?(?:jours?|nuits?|semaines?))/.exec(t)
+  if (!m) return null
+  const v = Number(m[1].replace(/[ .]/g, '')); if (!(v >= 30)) return null
+  const each = /^ ?(?:par (?:personne|tete|pers)|\/ ?pers|chacun|p\.? ?p)/.test(t.slice(m.index + m[0].length))
+  return { v, each }
+}
+const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
 function parseTrip(text, today) {
   today = today || todayIso()
+  const budget = parseBudget(text)
+  text = DMY(text)
   const { t, found } = findCities(text)
   const num = (w) => (/^\d+$/.test(w) ? Number(w) : NUMBER_WORDS[w])
   const NUM = '(\\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente)'
@@ -530,11 +568,13 @@ function parseTrip(text, today) {
   }
   if (!start) {
     const dow = toDate(today).getUTCDay()
+    const wd = t.match(new RegExp(` (${WEEKDAYS.join('|')}) `))
     if (/ apres demain /.test(t)) start = addDays(today, 2)
     else if (/ demain /.test(t)) start = addDays(today, 1)
     else if (/ (ce|le|un|en) (long )?week ?end( prochain)? /.test(t) || / (long )?week ?end /.test(t)) start = addDays(today, ((6 - dow + 7) % 7) || 7) // samedi qui vient
     else if (/ (la )?semaine prochaine /.test(t)) start = addDays(today, ((8 - dow) % 7) || 7)
     else if (/ (le )?mois prochain /.test(t)) { const d = toDate(today); start = toIso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) }
+    else if (wd) start = addDays(today, ((WEEKDAYS.indexOf(wd[1]) - dow + 7) % 7) || 7) // « vendredi prochain »
     else if ((m = t.match(new RegExp(` dans ${NUM} (jours?|semaines?|mois) `))) && num(m[1])) start = addDays(today, num(m[1]) * (/^jour/.test(m[2]) ? 1 : /^semaine/.test(m[2]) ? 7 : 30))
   }
   const dateGuessed = !start
@@ -557,12 +597,13 @@ function parseTrip(text, today) {
       }
     }
   }
-  return { origin, stops, nights: split, explicit: explicit.map((x) => !!x), start, dateGuessed, dateLabel, roundTrip: !/ aller simple | sans retour | one way /.test(t) }
+  return { origin, stops, nights: split, explicit: explicit.map((x) => !!x), start, dateGuessed, dateLabel, budget, roundTrip: !/ aller simple | sans retour | one way /.test(t) }
 }
 
 function newTrip(parsed, defaultOrigin) {
   const trip = { id: uid(), created: Date.now(), origin: parsed.origin || defaultOrigin || 'paris', start: parsed.start, roundTrip: parsed.roundTrip !== false,
     stops: parsed.stops.map((k, i) => ({ id: uid(), city: k, nights: parsed.nights[i] || 2, stay: null })), legs: [], extras: [], ignored: [], strategy: null, hhId: null }
+  if (parsed.dateGuessed) trip.dateGuessed = true
   rebuildLegs(trip)
   return trip
 }

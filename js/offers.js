@@ -14,12 +14,20 @@
    ===================================================================== */
 'use strict'
 
-const SRK = { url: 'wayline.src.url', code: 'wayline.src.code', wide: 'wayline.src.wide', sky: 'wayline.src.sky' }
+const SRK = { url: 'wayline.src.url', code: 'wayline.src.code', wide: 'wayline.src.wide', level: 'wayline.src.niveau', left: 'wayline.src.reste', used: 'wayline.src.usage', cap: 'wayline.src.part', ia: 'wayline.src.ia', sky: 'wayline.src.sky' }
+const month = () => todayIso().slice(0, 7)
+const LEVELS = { eco: ['Économe', '1 site par élément'], malin: ['Malin', '2 sites'], complet: ['Complet', 'tous les sites'] }
 const SR = {
   get url() { const u = LS.get(SRK.url).trim().replace(/\/+$/, ''); return u && !/^https?:\/\//i.test(u) ? 'https://' + u : u },
   get code() { return LS.get(SRK.code).trim() },
-  get wide() { return LS.get(SRK.wide) !== '0' }, // plusieurs sites par élément (sinon un seul, pour économiser les recherches)
-  err: '', msg: '', left: null, timeout: 75000,
+  // eco : un site par élément ; malin : deux sites là où ils se complètent ; complet : tous les sites. Presque plus de recherches gratuites : eco d'office.
+  get choice() { const v = LS.get(SRK.level); return LEVELS[v] ? v : LS.get(SRK.wide) === '0' ? 'eco' : 'malin' },
+  get level() { return SR.force || (SR.left != null && SR.left < 40 ? 'eco' : SR.choice) },
+  get left() { const x = LS.json(SRK.left); return x && x.m === month() ? x.n : null },
+  set left(n) { if (n != null) LS.set(SRK.left, JSON.stringify({ m: month(), n })) },
+  get used() { const x = LS.json(SRK.used); return x && x.m === month() ? x.n : 0 },
+  get cap() { return Number(LS.get(SRK.cap)) || 0 }, // part du quota accordée à un testeur invité
+  force: '', err: '', msg: '', timeout: 75000,
 }
 const srcReady = () => !!(/^https:\/\/[^/\s]+\.[^/\s]+/i.test(SR.url) && SR.code)
 const SRC_DEPLOY = 'https://deploy.workers.cloudflare.com/?url=https://github.com/pilippe2026/wayline'
@@ -47,7 +55,8 @@ const placeQ = (k) => [CITIES[k].n, countryName(k)].filter(Boolean).join(', ')
 // stop : la cause touche toutes les recherches (code, clé, quota) ; inutile de continuer.
 class SrcError extends Error { constructor(m, stop) { super(m); this.stop = !!stop } }
 async function srcGet(path, params) {
-  const q = new URLSearchParams(params || {}).toString()
+  const q = new URLSearchParams(params || {}).toString(), paid = path === '/offres'
+  if (paid && SR.cap && SR.used >= SR.cap) throw new SrcError('votre part de recherches de testeur est utilisée pour ce mois', true)
   for (let a = 0; ; a++) {
     const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), SR.timeout)
     let r, d
@@ -71,6 +80,7 @@ async function srcGet(path, params) {
     if (r.status === 401 || /invalid api key/i.test(msg)) throw new SrcError('clé SerpApi refusée : corrigez SERPAPI_KEY dans le relais', true)
     if (/run out of searches|searches? (limit|left)/i.test(msg)) throw new SrcError('les recherches gratuites du mois sont épuisées', true)
     if (r.status === 429) throw new SrcError('limite horaire de recherches atteinte : réessayez dans une heure', true)
+    if (paid && r.headers.get('x-wayline-memoire') !== 'oui') LS.set(SRK.used, JSON.stringify({ m: month(), n: SR.used + 1 })) // ce que cet appareil a consommé
     if (/hasn't returned any results|no results|didn't return any/i.test(msg)) return {}
     if (!d && r.status < 500) throw new SrcError('une page répond à cette adresse, mais ce n\'est pas le relais', true) // le relais répond toujours en JSON
     if (r.status >= 500 && a < 1) continue
@@ -78,10 +88,10 @@ async function srcGet(path, params) {
     return d
   }
 }
-async function srcCached(name, params, map, fresh) { // on garde le résultat trié (pas la réponse brute, trop lourde) pendant 6 h
-  const k = 'src:' + hash(name + SR.url + JSON.stringify(params)), hit = !fresh && cacheGet(k)
+async function srcCached(name, params, map, fresh) { // on garde le résultat trié (pas la réponse brute, trop lourde) pendant 24 h
+  const k = 'src:' + hash(name + SR.url + JSON.stringify(params)), hit = !fresh && cacheGet(k, KEEP_MS)
   if (hit) return hit
-  const out = map(await srcGet('/offres', params))
+  const out = map(await srcGet('/offres', fresh ? Object.assign({ frais: 1 }, params) : params)).slice(0, 40)
   if (out.length) cachePut(k, out)
   return out
 }
@@ -266,7 +276,16 @@ function returnOf(t, i) {
   return -1
 }
 const outboundOf = (t, j) => t.legs.findIndex((l, i) => i < j && l.opt && l.opt.real && l.opt.rt && (l.opt.rt.token || l.opt.rt.back) && l.opt.rt.ret === t.legs[j].date && l.date === l.opt.rt.out && l.from === t.legs[j].to && l.to === t.legs[j].from)
-async function findLeg(t, i, hh, fresh) {
+const wantSky = (land) => SR.level === 'complet' || (SR.level === 'malin' && !land)
+// Combien de recherches coûtera ce qui reste à trouver (au plus : ce qui est déjà en mémoire ne coûte rien).
+function costOf(t) {
+  const p = pending(t), stay = { eco: 1, malin: 2, complet: 3 }[SR.level]
+  let n = p.stays.length * stay
+  p.legs.forEach((i) => { const l = t.legs[i], pl = legPlan(l); if (outboundOf(t, i) >= 0 || p.legs.some((k) => k < i && returnOf(t, k) === i)) { n++; return } n += returnOf(t, i) >= 0 ? 1 + (wantSky(false) ? 1 : 0) : (pl.omio ? 1 : 0) + (pl.flight ? 1 + (wantSky(pl.omio) ? 1 : 0) : 0) })
+  return n
+}
+const costTxt = (t) => `Environ ${costOf(t)} recherche${costOf(t) > 1 ? 's' : ''}${SR.left != null ? ` sur les ${SR.left} qui restent ce mois-ci` : ''}`
+async function findLeg(t, i, hh, fresh, only) {
   const l = t.legs[i]; checkDate(l.date)
   const iata = { from: (GAIR[l.from] || '').slice(0, 3) || null, to: (GAIR[l.to] || '').slice(0, 3) || null }
   const out = outboundOf(t, i)
@@ -281,7 +300,7 @@ async function findLeg(t, i, hh, fresh) {
   if (j >= 0) {
     checkDate(t.legs[j].date)
     const ret = t.legs[j].date, sites = [{ n: 'Google Flights', run: async () => srcCached('aller', await flightParams(l, hh, ret), flightOffers, fresh) }]
-    if (SR.wide) sites.push({ n: 'Skyscanner', run: () => skyFlights(l, hh, ret, fresh) })
+    if (wantSky(false)) sites.push({ n: 'Skyscanner', run: () => skyFlights(l, hh, ret, fresh) })
     const { list, bad, why } = await compare(sites)
     if (!list.length && bad.length) throw bad[0].e
     return { iata, offers: bestLegs(list, hh).map((x) => Object.assign({}, x, { price: x.price / 2, note: [`Aller-retour ${x.back ? '' : 'dès '}${euro(x.price)} au total, à réserver ensemble`, x.note].filter(Boolean).join(' · '), back: null, rt: { token: x.token, back: x.back || null, out: l.date, ret } })), why: why + ' Prix de l\'aller-retour, partagé entre l\'aller et le retour.' }
@@ -289,7 +308,11 @@ async function findLeg(t, i, hh, fresh) {
   const plan = legPlan(l), jobs = []
   const google = { n: 'Google Flights', run: async () => srcCached('vol', await flightParams(l, hh), flightOffers, fresh) }
   if (plan.omio) jobs.push({ n: 'Omio', run: () => omioSearch(l, hh, fresh) })
-  if (plan.flight) { jobs.push(google); if (SR.wide) jobs.push({ n: 'Skyscanner', run: () => skyFlights(l, hh, null, fresh) }) }
+  if (plan.flight) { jobs.push(google); if (wantSky(plan.omio)) jobs.push({ n: 'Skyscanner', run: () => skyFlights(l, hh, null, fresh) }) }
+  if (only) { // revérifier une offre : on n'interroge que son site
+    const all = [{ n: 'Omio', run: () => omioSearch(l, hh, fresh) }, google, { n: 'Skyscanner', run: () => skyFlights(l, hh, null, fresh) }], one = all.find((x) => x.n === only)
+    return { iata, offers: one ? await one.run() : [], why: '' }
+  }
   if (!jobs.length) throw new SrcError('aucun des transports que vous acceptez ne dessert ce trajet')
   let { list, bad, why } = await compare(jobs)
   list = list.filter((o) => S.prefs.modes[o.mode])
@@ -297,18 +320,19 @@ async function findLeg(t, i, hh, fresh) {
   if (!list.length && bad.length) throw bad[0].e
   return { iata, offers: bestLegs(list, hh), why }
 }
-async function findStay(t, i, hh, fresh) {
+async function findStay(t, i, hh, fresh, only) {
   const s = t.stops[i].stay, c = hhCounts(hh), out = addDays(s.from, s.nights); checkDate(s.from)
   if (s.nights < 1) throw new SrcError('aucune nuit sur place')
   const base = { check_in_date: s.from, check_out_date: out, adults: c.adults, currency: 'EUR', hl: 'fr' }, rooms = Math.max(1, Math.min(c.adults, s.units || 1))
   if (c.kids.length) base.children = c.kids.length
   const bk = Object.assign({ engine: 'booking', q: placeQ(s.city), rooms, limit: 50 }, base, c.kids.length ? { children_ages: c.kids.join(',') } : {}, s.tier === 'eco' ? { sort_by: 'price' } : {})
   const sites = [{ n: 'Booking.com', run: () => srcCached('booking', bk, bookingOffers, fresh) }]
-  if (SR.wide) {
+  if (SR.level !== 'eco' || only) {
     const teens = c.kids.filter((a) => a >= 13).length, kids = c.kids.filter((a) => a >= 2 && a < 13).length // Airbnb : adulte dès 13 ans, bébé avant 2 ans
     sites.push({ n: 'Airbnb', run: () => srcCached('airbnb', Object.assign({ engine: 'airbnb', airbnb_domain: 'airbnb.fr', q: placeQ(s.city), check_in_date: s.from, check_out_date: out, currency: 'EUR', adults: c.adults + teens }, kids ? { children: kids } : {}, c.babies ? { infants: c.babies } : {}), airbnbOffers, fresh) })
-    sites.push({ n: 'Skyscanner Hôtels', run: async () => srcCached('skyh', Object.assign({ engine: 'skyscanner_hotels', entity_id: await skyId(s.city), check_in_date: s.from, check_out_date: out, currency: 'EUR', gl: 'fr', hl: 'fr-FR', adults: c.adults, rooms }, c.kids.length ? { children_ages: c.kids.join(',') } : {}), skyHotelOffers, fresh) })
+    if (SR.level === 'complet' || only) sites.push({ n: 'Skyscanner Hôtels', run: async () => srcCached('skyh', Object.assign({ engine: 'skyscanner_hotels', entity_id: await skyId(s.city), check_in_date: s.from, check_out_date: out, currency: 'EUR', gl: 'fr', hl: 'fr-FR', adults: c.adults, rooms }, c.kids.length ? { children_ages: c.kids.join(',') } : {}), skyHotelOffers, fresh) })
   }
+  if (only) { const one = sites.find((x) => x.n.startsWith(only)); return { offers: one ? (await one.run()).map((o) => Object.assign({ rooms }, o)) : [], why: '' } }
   let { list, bad, why } = await compare(sites)
   if (!list.length) {
     const gh = Object.assign({ engine: 'google_hotels', q: placeQ(s.city), gl: 'fr' }, base, c.kids.length ? { children_ages: c.kids.map((a) => Math.max(1, a)).join(',') } : {})
@@ -351,9 +375,35 @@ async function srcTrip(tripId) {
     const tt = get(); if (tt && !SR.err) { sync(tt, hhOf(tt)); save(); await pool(pending(tt).stays.map((i) => step(() => srcOne(tripId, 'stay', i, true))), 4) }
   } finally { delete LV.busy[tripId] }
   const tt = get(), miss = tt ? pending(tt).n : 0
+  srcState() // recherches restantes (appel gratuit)
   refresh()
   if (SR.err) toast('Recherche arrêtée : ' + SR.err + '.')
   else toast(miss ? `${p.n - miss > 0 ? 'Vraies offres trouvées. ' : ''}${miss} élément${miss > 1 ? 's' : ''} sans offre : la raison est indiquée.` : 'Vraies offres trouvées : vérifiez la frise puis « Réserver ».')
+}
+async function srcState() { try { const st = await srcGet('/etat'); SR.left = st.reste; LS.set(SRK.ia, st.ia ? '1' : '0'); if (R.view === 'settings' || R.view === 'trip') refresh() } catch (e) {} }
+// « Comparer sur tous les sites » : seuls les sites pas encore interrogés consomment une recherche.
+const moreHtml = (kind, t, i) => (srcReady() && SR.level !== 'complet' && !(kind === 'leg' && (t.legs[i].booked || isRoundTicket(t, t.legs[i]) || !legPlan(t.legs[i]).flight || wantSky(legPlan(t.legs[i]).omio))) && !(kind === 'stay' && t.stops[i].stay.booked) ? `<button class="btn sm" data-act="src-more" data-kind="${kind}" data-i="${i}">Comparer sur tous les sites</button>` : '')
+async function srcMore(tripId, kind, i) {
+  SR.err = ''; SR.force = 'complet'
+  try { const ok = await srcOne(tripId, kind, i, false, false); toast(ok ? 'Tous les sites sont comparés.' : 'Pas d\'autre offre.') } finally { SR.force = ''; srcState() }
+}
+/* Revérifier le prix de l'offre retenue : une seule recherche, sur son propre site. */
+const siteOf = (x) => (x.source === 'Skyscanner' ? 'Skyscanner' : ['Omio', 'Google Flights', 'Booking.com', 'Airbnb'].includes(x.source) ? x.source : '')
+const canRecheck = (t, kind, i) => { const x = kind === 'leg' ? t.legs[i].opt : t.stops[i].stay; return srcReady() && !!siteOf(x) && !(kind === 'leg' && isRoundTicket(t, t.legs[i])) }
+async function recheck(tripId, kind, i) {
+  const t = S.trips.find((x) => x.id === tripId), hh = hhOf(t), old = kind === 'leg' ? t.legs[i].opt : t.stops[i].stay, busy = `${tripId}:${kind}:${i}`
+  if (LV.busy[busy]) return
+  LV.busy[busy] = true; toast('Vérification du prix…')
+  try {
+    const res = kind === 'leg' ? await findLeg(t, i, hh, true, siteOf(old)) : await findStay(t, i, hh, true, siteOf(old))
+    const same = (o) => (kind === 'leg' ? o && o.mode === old.mode && o.dep === old.dep && o.arrMin === old.arrMin && o.arrOff === old.arrOff : o && norm(o.name) === norm(old.name))
+    const list = res.offers.map((o, k) => (kind === 'leg' ? toLegOpt(o, k, t.legs[i]) : toStay(o, t.stops[i], hh))).filter(same), val = (o) => (kind === 'leg' ? o.price : o.total)
+    const tt = S.trips.find((x) => x.id === tripId), cur = tt && (kind === 'leg' ? tt.legs[i] && tt.legs[i].opt : tt.stops[i] && tt.stops[i].stay); if (!cur || cur.key !== old.key || cur.name !== old.name) return
+    if (!list.length) { toast('Cette offre n\'apparaît plus : choisissez-en une autre.'); openSheet(kind, { i }); return }
+    const now = list.sort((a, b) => val(a) - val(b))[0], d = val(now) - val(old), upd = { checked: new Date().toISOString(), before: d ? val(old) : null, url: now.url || old.url }
+    if (kind === 'leg') tt.legs[i].opt = Object.assign({}, cur, upd, { price: now.price }); else tt.stops[i].stay = Object.assign({}, cur, upd, { total: now.total, priceNight: now.priceNight })
+    save(); render(); toast(d ? `Le prix a ${d < 0 ? 'baissé' : 'augmenté'} de ${euro(Math.abs(d))}.` : 'Prix inchangé.')
+  } catch (e) { toast('Vérification impossible : ' + e.message + '.') } finally { delete LV.busy[busy]; srcState() }
 }
 async function srcSingle(tripId, kind, i) { // boutons « Chercher » et « Relancer »
   SR.err = ''
@@ -365,8 +415,20 @@ function dropReal(l) { if (l.booked || !l.opt) return; l.opt = Object.assign({},
 
 // Un aller payé en aller-retour ne vaut que pour sa date de retour : si elle change, on le remet « à chercher ».
 const syncBase = sync
+// Mémoire des vraies offres du voyage : changer une nuit puis revenir en arrière ne perd plus rien et ne coûte rien.
+const MEM = new Map()
+const legK = (t, l, hh) => ['L', t.id, paxSig(hh), l.from, l.to, l.date].join('|'), stayK = (t, st, hh) => ['S', t.id, paxSig(hh), st.city, st.stay.from, st.stay.nights].join('|')
 sync = function (trip, hh, reprice) {
-  const r = syncBase(trip, hh, reprice)
+  if (trip.estimate) return syncBase(trip, hh, reprice)
+  const was = new Map(), put = (k, v) => { if (MEM.size > 400) MEM.delete(MEM.keys().next().value); MEM.set(k, v) }
+  const sigOk = (trip.memSig || paxSig(hh)) === paxSig(hh) // les prix trouvés valent pour le foyer d'alors
+  ;(trip.legs || []).forEach((l) => { was.set(l, l.opt); if (sigOk && l.opt && l.opt.real && !l.booked && !isRoundTicket(trip, l)) put(legK(trip, l, hh), { opt: l.opt, real: l.real }) })
+  trip.stops.forEach((st) => { was.set(st, st.stay); if (sigOk && st.stay && st.stay.real && !st.stay.booked) put(stayK(trip, st, hh), { stay: st.stay, real: st.real }) })
+  trip.memSig = paxSig(hh)
+  let r = syncBase(trip, hh, reprice), back = false
+  trip.legs.forEach((l) => { const m = l.opt && l.opt !== was.get(l) && !l.booked && MEM.get(legK(trip, l, hh)); if (m) { l.opt = m.opt; l.real = m.real; back = true } })
+  if (back) r = syncBase(trip, hh, false)
+  trip.stops.forEach((st) => { const m = st.stay && st.stay !== was.get(st) && !st.stay.booked && MEM.get(stayK(trip, st, hh)); if (m) { st.stay = Object.assign({}, m.stay); st.real = m.real } })
   trip.legs.forEach((l, i) => { if (l.opt && l.opt.real && l.opt.rt && !l.booked && !trip.legs.some((x, j) => j > i && x.from === l.to && x.to === l.from && x.date === l.opt.rt.ret)) dropReal(l) })
   return r
 }
@@ -380,26 +442,29 @@ function missHtml(t) { const m = missList(t); return m.length ? `<ul class="miss
 
 /* ---------- Réglages ---------- */
 function srcSettingsHtml() {
-  const on = srcReady(), link = (u, n) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`
+  const on = srcReady(), link = (u, n) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`, setup = !on || R.open.src || /⚠|spin/.test(SR.msg)
+  const forced = SR.level !== SR.choice
   return `<section id="src-set"><h2>Vraies offres <span class="beta">bêta</span></h2>
-    <p class="hint">Wayline interroge en même temps Google Flights et Skyscanner (vols), Omio (trains et cars), Booking.com, Airbnb et Skyscanner Hôtels (logements), à vos dates et pour vos voyageurs, puis garde le meilleur prix. Gratuit : 250 recherches par mois.</p>
-    <details class="cl-how" ${on ? '' : 'open'}><summary>Mise en place (une seule fois, environ 5 minutes)</summary><ol class="hint">
+    <p class="hint">Wayline interroge Google Flights et Skyscanner (vols), Omio (trains et cars), Booking.com, Airbnb et Skyscanner Hôtels (logements), à vos dates et pour vos voyageurs.</p>
+    <p>État : <b>${on ? 'activées' : 'pas encore activées'}</b>${on && SR.left != null ? ` · ${SR.left} recherches restantes ce mois-ci` : ''}${on && SR.cap ? ` · votre part : ${SR.used}/${SR.cap}` : ''}.</p>
+    <h3>Étendue de chaque recherche</h3>
+    <div class="seg">${Object.entries(LEVELS).map(([k, [n, d]]) => `<button class="${SR.choice === k ? 'on' : ''}" data-act="src-level" data-v="${k}"><b>${n}</b><small>${d}</small></button>`).join('')}</div>
+    <p class="hint">${forced ? '<b>Moins de 40 recherches restantes : Wayline passe en « Économe » jusqu\'au mois prochain.</b> ' : ''}Chaque site interrogé compte pour une recherche. Pour 3 villes en Europe : environ 9 en Économe, 12 en Malin, une vingtaine en Complet. Une offre déjà trouvée est gardée 24 h.</p>
+    <label class="check"><input type="checkbox" id="src-auto" data-src="auto" ${LV.auto ? 'checked' : ''}> Chercher les vraies offres dès la création d'un voyage</label>
+    ${on && !SR.cap ? '<button class="btn wide" data-act="invite">Inviter un testeur</button>' : ''}
+    <details class="cl-how" data-keep="src" ${setup ? 'open' : ''}><summary>${on ? 'Connexion (relais)' : 'Mise en place (une seule fois, environ 5 minutes)'}</summary><ol class="hint">
       <li>Créez un compte gratuit sur ${link('https://serpapi.com/users/sign_up', 'serpapi.com')} et copiez votre clé (« Your Private API Key »).</li>
       <li>${link(SRC_DEPLOY, 'Installez le relais')} chez Cloudflare (gratuit). Collez la clé dans <b>SERPAPI_KEY</b> et inventez un code pour <b>RELAIS_CODE</b>.</li>
-      <li>Copiez ici l'adresse obtenue (elle finit par workers.dev) et votre code, puis « Tester ».</li></ol></details>
+      <li>Copiez ici l'adresse obtenue (elle finit par workers.dev) et votre code, puis « Tester ».</li></ol>
     <label class="field"><span>Adresse du relais</span><input id="src-url" data-src="url" value="${esc(LS.get(SRK.url))}" placeholder="https://wayline.mon-compte.workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url"></label>
     <label class="field"><span>Code d'accès (RELAIS_CODE)</span><input id="src-code" data-src="code" type="password" value="" placeholder="${SR.code ? 'enregistré sur cet appareil' : 'le code que vous avez choisi'}" autocomplete="off"></label>
-    <label class="check"><input type="checkbox" id="src-auto" data-src="auto" ${LV.auto ? 'checked' : ''}> Chercher les vraies offres dès la création d'un voyage</label>
-    <label class="check"><input type="checkbox" id="src-wide" data-src="wide" ${SR.wide ? 'checked' : ''}> Comparer plusieurs sites (environ 15 à 40 voyages par mois ; sinon un seul site par trajet ou logement, pour économiser les recherches)</label>
-    <div class="row-btns"><button class="btn primary" data-act="src-test">Tester chaque site (6 à 8 recherches)</button>${SR.code ? '<button class="btn sm" data-act="src-forget">Oublier le code</button>' : ''}</div>
+    <div class="row-btns"><button class="btn primary" data-act="src-test">Tester chaque site (6 à 8 recherches)</button>${SR.code ? '<button class="btn sm" data-act="src-forget">Oublier le code</button>' : ''}</div></details>
     <div class="hint src-msg" id="src-msg" aria-live="polite">${SR.msg}</div>
-    <p class="hint">État : <b>${on ? 'activées' : 'pas encore activées'}</b>${on && SR.left != null ? ` · ${SR.left} recherches restantes ce mois-ci` : ''}.</p>
   </section>`
 }
 function srcSave() {
   const v = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : null }
-  const url = v('src-url'), code = v('src-code'), auto = document.getElementById('src-auto'), wide = document.getElementById('src-wide')
-  if (wide) LS.set(SRK.wide, wide.checked ? '1' : '0')
+  const url = v('src-url'), code = v('src-code'), auto = document.getElementById('src-auto')
   if (url != null) LS.set(SRK.url, url)
   if (code) LS.set(SRK.code, code)
   if (auto) LS.set(LVK.auto, auto.checked ? '1' : '0')
@@ -421,10 +486,13 @@ async function srcTest() { // une vraie recherche de chaque sorte, avec son rés
     ...(old ? [] : [run('Airbnb, 2 nuits à Rome', async () => airbnbOffers(await srcGet('/offres', { engine: 'airbnb', airbnb_domain: 'airbnb.fr', q: placeQ('rome'), check_in_date: d, check_out_date: addDays(d, 2), currency: 'EUR', adults: 1 })), (o) => o.priceTotal),
       run('Skyscanner Hôtels, 2 nuits à Rome', async () => skyHotelOffers(await srcGet('/offres', { engine: 'skyscanner_hotels', entity_id: await skyId('rome'), check_in_date: d, check_out_date: addDays(d, 2), currency: 'EUR', gl: 'fr', hl: 'fr-FR', adults: 1, rooms: 1 })), (o) => o.priceTotal)]),
   ])
-  SR.left = (await srcGet('/etat').catch(() => st)).reste
+  await srcState()
   return old + res.join('')
 }
 Object.assign(ACTIONS, {
+  'src-level': (el) => { LS.set(SRK.level, el.dataset.v); render() },
+  'src-more': (el) => srcMore(R.tripId, el.dataset.kind, Number(el.dataset.i)),
+  recheck: (el) => recheck(R.tripId, el.dataset.kind, Number(el.dataset.i)),
   'src-test': async () => {
     srcSave()
     if (!srcReady()) { SR.msg = '⚠ Renseignez l\'adresse du relais et le code.'; return render() }

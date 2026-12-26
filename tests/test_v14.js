@@ -39,6 +39,7 @@ function fakeClaude(route) {
     await page.click('[data-act="live-trip"]')
     check(!!(await page.$('#lv-set')), 'sans configuration : ouvre les réglages des recherches réelles')
     check(await page.evaluate(() => LV.provider) === 'gemini', 'fournisseur par défaut pendant la bêta : Gemini')
+    await page.evaluate(() => { R.open.ia = true; render() }) // section repliée depuis la V2.3
     await page.click('[data-act="live-prov"][data-v="claude"]')
     await page.fill('#lv-key', 'sk-ant-TEST'); await page.$eval('#lv-key', (e) => e.dispatchEvent(new Event('change', { bubbles: true })))
     await page.click('[data-act="live-test"]')
@@ -50,7 +51,7 @@ function fakeClaude(route) {
     await page.click('[data-act="live-trip"]')
     await page.waitForFunction(() => !document.querySelector('.live-b .spin') && S.trips[0].legs.filter((l) => l.real).length >= 1, null, { timeout: 15000 })
     await page.waitForFunction(() => !Object.keys(LV.busy).length, null, { timeout: 15000 })
-    check(calls.slice(1).every((c) => c.body.model === 'claude-opus-5-5'), 'recherches demandées : modèle principal (Opus 5.5)')
+    check(calls.slice(1).every((c) => c.body.model === 'claude-opus-5-6'), 'recherches demandées : modèle principal (Opus 5.6)')
     const t = await page.evaluate(() => S.trips[0])
     const leg = t.legs.find((l) => l.from === 'rome' && l.to === 'florence') || t.legs[1]
     check(leg.opt.real && leg.opt.label.includes('Frecciarossa') && leg.opt.price === 118 && leg.opt.dep === 555, 'trajet Rome → Florence remplacé par le vrai Frecciarossa 9h15, 118 €')

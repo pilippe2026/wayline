@@ -66,6 +66,7 @@ globalThis.fetch = async (u) => { // les sites, vus du relais
     const page = await ctx.newPage(), errors = []
     page.on('pageerror', (e) => errors.push(e.message))
     await page.goto(ADDR); await page.waitForSelector('#app > *')
+    await page.evaluate(() => { localStorage.setItem('wayline.src.niveau', 'complet'); R.open.src = true }) // tous les sites à la fois
     await page.click('[data-act="hh-add"][data-k="kid"]'); await page.click('[data-act="ob-next"]'); await page.click('[data-act="ob-done"]')
     // Réglages : adresse, code, vrai test des trois sources
     await page.evaluate(() => { R.view = 'settings'; render() })
@@ -101,7 +102,7 @@ globalThis.fetch = async (u) => { // les sites, vus du relais
     mode = 'nosky'; await mk(`Rome 3 nuits le ${fr(D(51))}, départ Paris`); await run(); mode = 'ok'
     check(await page.evaluate(() => pending(trip()).n === 0 && /Skyscanner : le site a répondu une erreur/.test(trip().legs[0].real.why)), 'un site en panne : les autres suffisent, et c\'est dit')
     // La suite vérifie le mode économe (un seul site par élément)
-    await page.evaluate(() => localStorage.setItem('wayline.src.wide', '0'))
+    await page.evaluate(() => localStorage.setItem('wayline.src.niveau', 'eco'))
     // Long-courrier : le cas qui échouait
     await mk(`Séoul 8 nuits du ${fr(D(40))} au ${fr(D(48))}, départ Paris`); await run()
     let r = await page.evaluate(() => ({ n: pending(trip()).n, k: knownPrice(trip()), t: trip(), e: expectedStay(trip(), 0) }))
