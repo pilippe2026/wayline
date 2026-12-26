@@ -1,0 +1,28 @@
+WAYLINE V2.3 – LA DEUXIÈME CRITIQUE, CORRIGÉE
+Base : WAYLINE V2.2.
+
+1. PRESQUE DEUX FOIS MOINS DE RECHERCHES PAR VOYAGE
+   Trois villes en Europe : 12 recherches au lieu de 21 (9 en Économe).
+   Trois niveaux : Économe, Malin (par défaut) et Complet. Un bouton « Comparer sur tous les sites »
+   élargit la recherche seulement là où vous hésitez. Le coût est annoncé avant.
+   Les réponses sont gardées 24 h sur l'appareil et 12 h dans le relais, pour tous.
+   La recherche ne part plus toute seule sur une date devinée.
+2. PLUS RIEN NE SE PERD
+   Bouton « Annuler » après chaque changement. Revenir aux dates d'avant rend les vraies
+   offres. Les scénarios se composent avec les offres déjà trouvées.
+3. DES PHRASES MIEUX COMPRISES, SANS IA
+   Pays et envies (« Italie », « Japon », « soleil ») : itinéraires proposés d'un geste.
+   Budget, « 12/05 », « vendredi prochain » et nombre de voyageurs sont lus.
+4. HONNÊTETÉ
+   Plus d'horaires d'accueil ni de conditions d'annulation inventés sur une vraie offre.
+   Un prix réel n'est plus comparé à une estimation. La fausse « veille de prix » laisse la
+   place à « Revérifier le prix ».
+5. LE JOUR J
+   Numéro de réservation, adresse et prix payé ; ajout du voyage entier au calendrier.
+6. INVITER UN TESTEUR
+   Un lien, une touche : aucun compte ni réglage pour la personne invitée.
+7. PRÊT POUR CLAUDE
+   Lecture des demandes libres et conseils avant réservation : prêts, éteints pendant la
+   bêta. Ils s'allument dans Cloudflare (ANTHROPIC_KEY et IA = claude).
+8. LISIBILITÉ
+   Couleurs plus contrastées, réglages repliés.

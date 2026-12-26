@@ -267,7 +267,7 @@ const sharedHost = () => /\.github\.io$/i.test(location.hostname) ? location.hos
 function privacyHtml() {
   const host = sharedHost()
   return `<section id="cl-priv"><h2>Confidentialité et sécurité</h2>
-    <p class="hint">Vos foyers et vos voyages restent sur cet appareil (et dans votre dépôt GitHub privé si vous activez la synchronisation). Wayline n'a ni compte, ni serveur, ni publicité, ni mesure d'audience.</p>
+    <p class="hint">Vos foyers et vos voyages restent sur cet appareil (et dans votre dépôt GitHub privé si vous activez la synchronisation). Si vous activez les vraies offres, les villes, les dates et l'âge des voyageurs passent par votre relais Cloudflare et SerpApi pour interroger les sites (jamais les prénoms) ; si Claude est allumé sur ce relais, il reçoit le texte de vos demandes et le détail du voyage. Wayline n'a ni compte, ni publicité, ni mesure d'audience.</p>
     <p class="hint">Jeton GitHub : <b>${CL.token ? 'enregistré sur cet appareil' : 'aucun'}</b></p>
     <ul class="cl-list">
       <li>Prenez un jeton « fine-grained » limité au seul dépôt de données, droit « Contents » en lecture et écriture, avec une date d'expiration.</li>

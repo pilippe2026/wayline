@@ -35,3 +35,5 @@ jobs:
         run: node tests/test_v19.js
       - name: Vraies offres sans IA (relais, vols, trains, logements, cas d'échec)
         run: node tests/test_v20.js
+      - name: Deuxième critique corrigée (recherches économes, annuler, idées, invitation, Claude éteint puis allumé)
+        run: node tests/test_v23.js

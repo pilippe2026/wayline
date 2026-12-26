@@ -1,4 +1,4 @@
-WAYLINE V2.2 (BÊTA) – Votre voyage multidestinations, sans conflit.
+WAYLINE V2.3 (BÊTA) – Votre voyage multidestinations, sans conflit.
 ===================================================================
 
 Wayline assemble logements et trajets d'un voyage en plusieurs étapes, vérifie que
@@ -6,11 +6,16 @@ tout s'enchaîne (dates, horaires, accueil, correspondances, enfants) et propose
 trois scénarios complets pour décider vite. Toutes les destinations du monde :
 286 villes intégrées (hors ligne) et recherche en ligne de toutes les autres.
 
-VRAIES OFFRES (NOUVELLE SOURCE EN V2.2)
+VRAIES OFFRES (DEPUIS LA V2.0)
 Wayline interroge directement Google Flights et Skyscanner (vols), Omio (trains,
 cars), Booking.com, Airbnb et Skyscanner Hôtels (logements), à vos dates. Gratuit : 250 recherches
 par mois (compte SerpApi). À activer dans Réglages > « Vraies offres » : l'app guide
 la mise en place. Tant qu'un élément n'a pas été cherché, aucun montant n'est affiché.
+Trois niveaux de recherche (Économe, Malin, Complet) règlent le nombre de sites comparés et
+donc la dépense. Un voyage déjà cherché dans la journée est relu sans rien dépenser.
+Inviter un testeur : Réglages > Vraies offres > « Inviter un testeur » (un simple lien).
+Claude (lecture des demandes libres, conseils) est prêt mais éteint pendant la bêta : il
+s'allume dans Cloudflare avec les secrets ANTHROPIC_KEY et IA = claude (payant à l'usage).
 Confirmez toujours le prix sur le site du vendeur avant de payer. Les liens vers les offres ouvrent en revanche une vraie recherche, préremplie
 avec villes, dates et voyageurs (Skyscanner, BlaBlaCar, Booking.com, Airbnb, Rome2Rio, Google Maps).
 
@@ -41,4 +46,4 @@ Sans synchronisation : Réglages > Mes données > « Enregistrer une sauvegarde 
 puis sur l'autre appareil « Ouvrir une sauvegarde… ».
 
 NOUVEAUTÉS
-Voir NOUVEAUTES_V2.2.txt (et les fichiers NOUVEAUTES des versions précédentes).
+Voir NOUVEAUTES_V2.3.txt (et les fichiers NOUVEAUTES des versions précédentes).

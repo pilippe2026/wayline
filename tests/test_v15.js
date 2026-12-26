@@ -37,6 +37,7 @@ function fakeGemini(route) {
     check(await page.evaluate(() => GDEF.join(',')) === 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-2.5-flash,gemini-2.5-flash-lite', 'liste par défaut identique à ScaniBook')
     await page.click('[data-act="ob-next"]'); await page.click('[data-act="ob-done"]'); await page.click('[data-act="demo"]')
     await page.click('[data-act="live-trip"]')
+    await page.evaluate(() => { R.open.ia = true; render() }) // section repliée depuis la V2.3
     check(/Google Gemini/.test(await page.textContent('#lv-set .seg .on')), 'Gemini sélectionné par défaut')
     await page.fill('#lv-gkey', FREE_KEY); await page.$eval('#lv-gkey', (e) => e.dispatchEvent(new Event('change', { bubbles: true })))
     await page.click('[data-act="live-test"]')
