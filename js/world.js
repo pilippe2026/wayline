@@ -106,10 +106,12 @@ const ISLANDS = new Set(['ajaccio', 'reykjavik', 'santorin', 'mykonos', 'herakli
 
 const CITY_GROUPS = { gb: ['londres', 'edimbourg', 'manchester', 'liverpool', 'bath', 'oxford', 'glasgow', 'york'] }
 
+// Ville hors liste : son aéroport est le plus proche qui a des vols réguliers (aucun à moins de 500 km : pas d'avion).
+function airLabel(c) { const a = airportsNear(c)[0]; return a ? `${a.city} (${a.id})` : null }
 function addCity(key, c) {
   if (CITIES[key]) return
   const r = COUNTRY_REGION(c.cc)
-  CITIES[key] = { n: c.n, lat: c.lat, lon: c.lon, r, cc: c.cc, tz: c.tz, p: c.p || 110, st: c.n + ' (gare centrale)', ap: c.ap === null ? null : c.n + ' (aéroport)', q: c.q || ['Centre-ville'],
+  CITIES[key] = { n: c.n, lat: c.lat, lon: c.lon, r, cc: c.cc, tz: c.tz, p: c.p || 110, st: c.n + ' (gare centrale)', ap: c.ap === null ? null : c.custom ? airLabel(c) : c.n + ' (aéroport)', q: c.q || ['Centre-ville'],
     a: c.a || [], far: !['eu', 'af', 'tr'].includes(r) || c.cc === 'RE' || c.cc === 'MU' || c.cc === 'SC' || c.cc === 'MG', island: ISLANDS.has(key) || !!c.island, noRail: !!c.noRail, custom: !!c.custom }
 }
 WORLD.forEach(([k, n, lat, lon, tz, cc, p, a]) => { if (lat !== undefined) addCity(k, { n, lat, lon, tz, cc, p, a: a ? a.split(',') : [] }) })

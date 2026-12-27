@@ -104,6 +104,7 @@ function money(v) { // 1076.3 ; « 1 234,50 € » ; « $1,076.30 » ; « 1.234 
   s = (m ? s.slice(0, m.index) : s).replace(/[.,]/g, '')
   return Number((s || '0') + (dec ? '.' + dec : ''))
 }
+const gpsOf = (x) => { const g = x.gps_coordinates || {}, a = Number(g.latitude), o = Number(g.longitude); return a && o ? { lat: a, lon: o } : null } // position du logement, pour les liaisons
 const dayOf = (s) => (/^\d{4}-\d{2}-\d{2}/.exec(String(s || '')) || [])[0], clockOf = (s) => (/\d{1,2}:\d{2}/.exec(String(s || '')) || [])[0]
 function paxFlight(hh) { // Google Flights : adulte dès 12 ans, bébé de moins de 2 ans sur les genoux (un par adulte)
   const c = hhCounts(hh), teens = c.kids.filter((a) => a >= 12).length, kids = c.kids.filter((a) => a >= 2 && a < 12).length, lap = Math.min(c.babies, c.adults), seat = c.babies - lap
@@ -137,7 +138,7 @@ function bookingOffers(d) {
   return (d.properties || []).map((x) => {
     const base = money(x.extracted_price != null ? x.extracted_price : x.price); if (x.sold_out || !x.name || !base) return null
     const tax = money(x.extracted_taxes_and_fees != null ? x.extracted_taxes_and_fees : x.taxes_and_fees) || 0
-    return { name: x.name, type: x.type || '', neighborhood: x.location || '', priceTotal: Math.round(base + tax), cancellable: !!x.free_cancellation, score: x.rating || null, rating: x.rating ? `${String(x.rating).replace('.', ',')}/10${x.reviews ? ` (${x.reviews} avis)` : ''}` : '', url: x.link || null, source: 'Booking.com',
+    return { name: x.name, type: x.type || '', neighborhood: x.location || '', priceTotal: Math.round(base + tax), gps: gpsOf(x), cancellable: !!x.free_cancellation, score: x.rating || null, rating: x.rating ? `${String(x.rating).replace('.', ',')}/10${x.reviews ? ` (${x.reviews} avis)` : ''}` : '', url: x.link || null, source: 'Booking.com',
       note: [tax ? 'taxes comprises' : '', 'horaires d\'accueil à vérifier'].filter(Boolean).join(', ') }
   }).filter(Boolean)
 }
@@ -145,7 +146,7 @@ function hotelOffers(d) {
   return (d.properties || []).map((x) => {
     const r = x.total_rate || {}, total = money(r.extracted_after_taxes_fees) || money(r.extracted_lowest) || money(r.extracted_display_price); if (!x.name || !total) return null
     const t24 = (s) => { const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(String(s || '')); return m ? `${String((Number(m[1]) % 12) + (/PM/i.test(m[3] || '') ? 12 : 0) || (m[3] ? 0 : Number(m[1]))).padStart(2, '0')}:${m[2]}` : null }
-    return { name: x.name, type: x.type || '', neighborhood: '', priceTotal: Math.round(total), checkin: t24(x.check_in_time), checkout: t24(x.check_out_time), cancellable: !!x.free_cancellation, score: x.overall_rating ? x.overall_rating * 2 : null, rating: x.overall_rating ? `${String(x.overall_rating).replace('.', ',')}/5` : '', url: x.link || (d.search_metadata || {}).google_hotels_url || null, source: 'Google Hotels', note: 'horaires d\'accueil à vérifier' }
+    return { name: x.name, type: x.type || '', neighborhood: '', priceTotal: Math.round(total), gps: gpsOf(x), checkin: t24(x.check_in_time), checkout: t24(x.check_out_time), cancellable: !!x.free_cancellation, score: x.overall_rating ? x.overall_rating * 2 : null, rating: x.overall_rating ? `${String(x.overall_rating).replace('.', ',')}/5` : '', url: x.link || (d.search_metadata || {}).google_hotels_url || null, source: 'Google Hotels', note: 'horaires d\'accueil à vérifier' }
   }).filter(Boolean)
 }
 
@@ -168,7 +169,7 @@ function skyOffers(d) {
 function airbnbOffers(d) {
   return (d.organic_results || []).map((x) => {
     const total = money(x.extracted_price != null ? x.extracted_price : x.price); if (!total || !(x.name || x.title)) return null
-    return { name: x.name || x.title, type: x.name && x.title ? x.title : '', neighborhood: x.bedrooms ? `${x.bedrooms} chambre${x.bedrooms > 1 ? 's' : ''}` : '', priceTotal: Math.round(total), cancellable: !!x.free_cancellation, score: x.rating ? x.rating * 2 : null, rating: x.rating ? `${String(x.rating).replace('.', ',')}/5${x.reviews ? ` (${x.reviews} avis)` : ''}` : '', url: x.link || null, source: 'Airbnb', note: 'horaires d\'accueil à vérifier', rooms: 1 }
+    return { name: x.name || x.title, type: x.name && x.title ? x.title : '', neighborhood: x.bedrooms ? `${x.bedrooms} chambre${x.bedrooms > 1 ? 's' : ''}` : '', priceTotal: Math.round(total), gps: gpsOf(x), cancellable: !!x.free_cancellation, score: x.rating ? x.rating * 2 : null, rating: x.rating ? `${String(x.rating).replace('.', ',')}/5${x.reviews ? ` (${x.reviews} avis)` : ''}` : '', url: x.link || null, source: 'Airbnb', note: 'horaires d\'accueil à vérifier', rooms: 1 }
   }).filter(Boolean)
 }
 function skyHotelOffers(d) {
@@ -176,7 +177,7 @@ function skyHotelOffers(d) {
   return (d.properties || []).map((x) => {
     const sell = (x.offers || []).map((o) => ({ partner: o.partner || '', link: o.link, price: tot(o.total_rate) })).filter((o) => o.price).sort((a, b) => trustPrice(a.price, trustOf('', a.partner)) - trustPrice(b.price, trustOf('', b.partner)))[0]
     const price = sell ? sell.price : tot(x.total_rate); if (!x.name || !price) return null
-    return { name: x.name, type: 'hôtel', neighborhood: x.location || '', priceTotal: Math.round(price), cancellable: false, score: x.rating ? x.rating * 2 : null, rating: x.rating ? `${String(x.rating).replace('.', ',')}/5` : '', url: (sell && sell.link) || x.link || null, source: 'Skyscanner', agent: sell ? sell.partner : '', note: [sell && sell.partner ? 'réservation sur ' + sell.partner : '', 'horaires d\'accueil à vérifier'].filter(Boolean).join(', ') }
+    return { name: x.name, type: 'hôtel', neighborhood: x.location || '', priceTotal: Math.round(price), gps: gpsOf(x), cancellable: false, score: x.rating ? x.rating * 2 : null, rating: x.rating ? `${String(x.rating).replace('.', ',')}/5` : '', url: (sell && sell.link) || x.link || null, source: 'Skyscanner', agent: sell ? sell.partner : '', note: [sell && sell.partner ? 'réservation sur ' + sell.partner : '', 'horaires d\'accueil à vérifier'].filter(Boolean).join(', ') }
   }).filter(Boolean)
 }
 
@@ -244,6 +245,7 @@ function checkDate(d) {
 async function airportsFor(k) {
   if (GAIR[k]) return GAIR[k]
   const c = CITIES[k]; if (c.gair) return c.gair
+  const near = airportsNear(c); if (near.length) return (c.gair = near.map((a) => a.id).join(',')) // sans dépenser de recherche
   const d = await srcGet('/offres', { engine: 'google_flights_autocomplete', q: placeQ(k), hl: 'fr', gl: 'fr' })
   const a = ((d.suggestions || []).find((s) => (s.airports || []).length) || {}).airports
   if (!a) throw new SrcError('aucun aéroport connu pour ' + c.n)

@@ -37,3 +37,5 @@ jobs:
         run: node tests/test_v20.js
       - name: Deuxième critique corrigée (recherches économes, annuler, idées, invitation, Claude éteint puis allumé)
         run: node tests/test_v23.js
+      - name: Foyers multiples, départ de partout, porte à porte
+        run: node tests/test_v24.js

@@ -1,0 +1,23 @@
+WAYLINE V2.4 – PLUSIEURS FOYERS, LE MONDE ENTIER AU DÉPART, PORTE À PORTE
+Base : WAYLINE V2.3.
+
+1. UN FOYER PAR FAÇON DE VOYAGER
+   Touchez les voyageurs pour choisir le foyer, à l'accueil ou dans un voyage.
+   Versions prêtes en un geste : « Sans les enfants », « En solo », « Entre amis », ou une copie.
+   Dans un voyage, une modification peut ne valoir que pour ce voyage.
+   Un foyer peut être cité dans la phrase : « Rome entre amis, 4 jours ».
+2. PARTIR DE N'IMPORTE OÙ
+   Chaque foyer a sa ville de départ, et chaque voyage peut avoir la sienne. On tape, on touche :
+   grandes villes et villages du monde entier, avec la région et le pays pour les noms identiques.
+   Wayline connaît les 3 200 aéroports à vols réguliers et prend les plus proches, sans
+   dépenser de recherche.
+3. PORTE À PORTE
+   Chaque trajet compte la liaison d'avant (domicile ou logement vers la gare ou l'aéroport) et
+   celle d'après. Wayline dit à quelle heure partir et à quelle heure vous arriverez vraiment.
+   Transports en commun, taxi ou VTC, votre voiture, à pied : un geste pour changer.
+   Gratuit : durées estimées (marquées ≈) et liens Google Maps et Rome2Rio préremplis.
+   À la demande : vraies lignes et durées de Google Maps, une recherche par liaison.
+   Alerte si l'accueil du logement ferme avant votre arrivée réelle, ou s'il faut partir en
+   pleine nuit. Les liaisons figurent aussi dans « Jour J » et dans le calendrier.
+4. HONNÊTETÉ
+   Le prix de taxi inventé a disparu. Les tarifs des liaisons ne sont pas ajoutés au total.

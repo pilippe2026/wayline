@@ -300,7 +300,7 @@ function toStay(o, st, hh) {
     priceNight: Math.round(num(o.pricePerNight) || total / Math.max(1, s.nights)), total: Math.round(total),
     checkin: hm(o.checkin) != null ? fmtTime(hm(o.checkin)) : s.checkin, until: hm(o.checkinUntil) != null ? fmtTime(hm(o.checkinUntil)) : s.until,
     checkout: hm(o.checkout) != null ? fmtTime(hm(o.checkout)) : s.checkout, inKnown: hm(o.checkin) != null, untilKnown: hm(o.checkinUntil) != null, outKnown: hm(o.checkout) != null, ref: '', paid: null, addr: '', cancellable: !!o.cancellable, booked: false,
-    real: true, url: safeUrl(o.url), source: String(o.source || ''), rating: String(o.rating || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !total,
+    gps: o.gps || null, real: true, url: safeUrl(o.url), source: String(o.source || ''), rating: String(o.rating || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !total,
   })
 }
 
@@ -519,10 +519,10 @@ Règles :
 async function aiParse(text) {
   if (!aiReady() && !iaOn()) return null
   const today = todayIso()
-  const prompt = `Aujourd'hui : ${today}. Ville habituelle de l'utilisateur : ${CITIES[S.homeCity] ? CITIES[S.homeCity].n : 'Paris'}.
+  const prompt = `Aujourd'hui : ${today}. Ville habituelle de l'utilisateur : ${CITIES[homeOf(draftHh(text))].n}.
 Demande : « ${String(text).slice(0, 600)} »
 Format : {"origin":null,"stops":[{"city":"","country":"","nights":null}],"start":"AAAA-MM-JJ ou null","totalNights":null,"oneWay":false}`
-  const r = await Promise.race([iaOn() ? iaCall('lecture', { demande: String(text).slice(0, 600), aujourdhui: today, ville: CITIES[S.homeCity] ? CITIES[S.homeCity].n : 'Paris' }) : claudeWeb('lecture', PARSE_SYS, prompt), new Promise((_, rej) => setTimeout(() => rej(new Error('délai')), 25000))])
+  const r = await Promise.race([iaOn() ? iaCall('lecture', { demande: String(text).slice(0, 600), aujourdhui: today, ville: CITIES[homeOf(draftHh(text))].n }) : claudeWeb('lecture', PARSE_SYS, prompt), new Promise((_, rej) => setTimeout(() => rej(new Error('délai')), 25000))])
   if (!r || !Array.isArray(r.stops) || !r.stops.length) return null
   const local = parseTrip(text, today)
   const place = async (name) => { if (!name) return null; const n = String(name); return resolveCity(n) || ((findCities(n).found[0] || {}).k) || (await geocode(n)) }

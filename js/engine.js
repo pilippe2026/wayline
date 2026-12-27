@@ -312,10 +312,9 @@ function checkTrip(trip, hh, prefs, ignored) {
     }
     if (o.mode === 'avion' && o.arrMin >= 23 * 60 && !o.arrOff) {
       const x = alt((a) => a.arrMin < 22 * 60 && a.arrOff === 0)
-      const taxi = 55 + 15 * Math.max(0, Math.ceil(c.total / 4) - 1)
       add({ key: `night-${i}-${o.key}`, level: 'warn', where: { t: 'leg', i }, title: `Arrivée à ${fmtTime(o.arrMin)} à l'aéroport`,
-        why: `Après 23 h, les transports en commun depuis ${o.arrSt} se raréfient : prévoyez un taxi (environ ${taxi} €).`,
-        fixes: [...(x ? [take(x)] : []), { label: `Ajouter le taxi au budget (${taxi} €)`, run: (t) => { (t.extras = t.extras || []).push({ id: uid(), label: `Taxi ${o.arrSt} → logement`, price: taxi, leg: i }); (t.ignored = t.ignored || []).push(`night-${i}-${o.key}`) } }] })
+        why: `Après 23 h, les transports en commun depuis ${o.arrSt} se raréfient : prévoyez un taxi.`,
+        fixes: [...(x ? [take(x)] : []), { label: 'Prévoir un taxi jusqu\'au logement', run: (t) => { const l = t.legs[i]; l.tr = Object.assign({}, l.tr, { b: Object.assign({}, (l.tr || {}).b, { pick: 'taxi' }) }); (t.ignored = t.ignored || []).push(`night-${i}-${o.key}`) } }] })
     }
     if (kids && o.dep < 7 * 60 && o.mode !== 'voiture') {
       const x = alt((a) => a.dep >= 8 * 60 && a.arrOff === 0 && (!st || a.arrMin <= toMin(st.until) - 30))
