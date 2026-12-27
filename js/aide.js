@@ -103,7 +103,7 @@ function tripIcs(t) {
   t.legs.forEach((l, i) => {
     const o = l.opt; if (!o || l.from === l.to) return
     const a = at(l.date, o.dep), b = at(addDays(l.date, o.arrOff), o.arrMin)
-    ev('t' + i, ['DTSTART:' + a, b > a ? 'DTEND:' + b : '', 'SUMMARY:' + e(`${MODES[o.mode].label} ${CITIES[l.from].n} → ${CITIES[l.to].n}`), 'LOCATION:' + e(o.depSt), 'DESCRIPTION:' + e(`${o.label}\nArrivée ${fmtTime(o.arrMin)}, ${o.arrSt} (heure locale)\n${state(l, o.real)}`)])
+    ev('t' + i, ['DTSTART:' + a, b > a ? 'DTEND:' + b : '', 'SUMMARY:' + e(`${MODES[o.mode].label} ${CITIES[l.from].n} → ${CITIES[l.to].n}`), 'LOCATION:' + e(o.depSt), 'DESCRIPTION:' + e(`${o.label}\nArrivée ${fmtTime(o.arrMin)}, ${o.arrSt} (heure locale)\n${doorText(t, i)}${state(l, o.real)}`)])
   })
   t.stops.forEach((st, i) => {
     const s = st.stay; if (!s || s.nights < 1) return

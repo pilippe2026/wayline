@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '2.3'
+const VERSION = '2.4'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -27,6 +27,9 @@ const ICON = {
   x: I('<path d="M6 6l12 12M18 6L6 18"/>'),
   lock: I('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   sun: I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>'),
+  walk: I('<circle cx="13" cy="4.5" r="2"/><path d="M9 21l3-6-2-3 1-5 4 3 3 1M12 15l3 6M11 7l-3 2-1 4"/>'),
+  home: I('<path d="M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6"/>'),
+  copy: I('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
   route: I('<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/>'),
   share: I('<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>'),
   ticket: I('<path d="M3 8a2 2 0 0 0 0 4v0a2 2 0 0 0 0 4v2h18v-2a2 2 0 0 1 0-4 2 2 0 0 1 0-4V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2"/>'),
@@ -48,6 +51,8 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(S)) } catch (e)
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const trip = () => S.trips.find((t) => t.id === R.tripId)
 const hhOf = (t) => S.households.find((h) => h.id === (t && t.hhId)) || S.households.find((h) => h.id === S.activeHh) || S.households[0] || { id: 'tmp', name: 'Moi', adults: 1, children: [] }
+// Ville de départ d'un foyer : la sienne, sinon la ville habituelle.
+const homeOf = (hh) => (hh && CITIES[hh.home] ? hh.home : CITIES[S.homeCity] ? S.homeCity : 'paris')
 const issuesOf = (t) => checkTrip(t, hhOf(t), S.prefs, t.ignored || [])
 const worst = (list) => (list.some((x) => x.level === 'bad') ? 'bad' : list.some((x) => x.level === 'warn') ? 'warn' : 'ok')
 function toast(msg) {
@@ -56,7 +61,7 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600)
 }
 // Toute modification d'un voyage peut être annulée d'un geste (les vraies offres trouvées reviennent avec).
-const UNDOABLE = new Set(['fix', 'ignore', 'flex', 'choose', 'nights', 'tier', 'pick-leg', 'move-stop', 'rm-stop', 'add-stop', 'del-trip', 'live-pick-leg', 'live-pick-stay'])
+const UNDOABLE = new Set(['fix', 'ignore', 'flex', 'choose', 'nights', 'tier', 'pick-leg', 'move-stop', 'rm-stop', 'add-stop', 'del-trip', 'live-pick-leg', 'live-pick-stay', 'hh-use', 'door-pick'])
 const snap = () => { const t = trip(); return t ? { id: t.id, json: JSON.stringify(t) } : null }
 function offerUndo(before) {
   if (!before) return
@@ -114,6 +119,9 @@ function hhEditor(hh) {
     </div>
     <p class="hint">Faites tourner la roulette pour l'âge exact : il change les tarifs (train, avion), le lit bébé et les durées de trajet raisonnables.</p>
     <label class="field"><span>Nom de ce foyer</span><input id="hh-name" value="${esc(hh.name)}" maxlength="30" data-input="hh-name"></label>
+    ${cityPick('hh-home', homeOf(hh), 'Ville de départ de ce foyer (partout dans le monde)')}
+    <label class="field"><span>Adresse de départ (facultatif)</span><input id="hh-addr" value="${esc(hh.addr || '')}" maxlength="160" autocomplete="off" data-input="hh-addr" placeholder="12 rue des Lilas"></label>
+    <p class="hint">Avec l'adresse, Wayline calcule les liaisons depuis votre porte. Elle n'est envoyée que si vous cherchez une liaison, et jamais dans un lien de partage.</p>
   </div>`
 }
 function suggestName(hh) { return hh.children.length ? 'Ma famille' : hh.adults === 1 ? 'Moi' : hh.adults === 2 ? 'À deux' : 'Entre amis' }
@@ -132,7 +140,7 @@ function initWheel(w) {
 
 /* ---------- Première ouverture ---------- */
 function viewOnboard() {
-  if (!editHh) editHh = S.households[0] ? clone(S.households[0]) : { id: uid(), name: 'Ma famille', adults: 2, children: [] }
+  if (!editHh) editHh = S.households[0] ? clone(S.households[0]) : { id: uid(), name: 'Ma famille', adults: 2, children: [], home: S.homeCity }
   const dots = `<div class="dots"><i class="${R.ob === 0 ? 'on' : ''}"></i><i class="${R.ob === 1 ? 'on' : ''}"></i></div>`
   if (R.ob === 0) return `<main class="onboard">
     <div class="ob-top"><div class="brand">${logo()}<b>Wayline</b></div><button class="link" data-act="ob-skip">Plus tard</button></div>
@@ -161,16 +169,17 @@ const EXAMPLES = ['Rome, Florence puis Venise, 10 jours fin juillet, départ Par
 // Phrase comprise + corrections faites d'un geste sur les puces (nuits par ville, date de départ).
 function draftParse(text) {
   const p = parseTrip(text), sig = p.stops.join('>')
-  if (!R.adj || R.adj.sig !== sig) R.adj = { sig, nights: {}, start: null }
+  if (!R.adj || R.adj.sig !== sig) R.adj = { sig, nights: {}, start: null, origin: null }
   p.stops.forEach((_, i) => { if (R.adj.nights[i]) { p.nights[i] = R.adj.nights[i]; p.explicit[i] = true } })
   if (R.adj.start) { p.start = R.adj.start; p.dateGuessed = false; p.dateLabel = null }
+  if (R.adj.origin && CITIES[R.adj.origin]) p.origin = R.adj.origin
   p.group = groupInText(text)
-  p.adjusted = !!(R.adj.start || Object.keys(R.adj.nights).length)
+  p.adjusted = !!(R.adj.start || R.adj.origin || Object.keys(R.adj.nights).length)
   return p
 }
 function previewChips(text) {
   if (!text.trim()) return ''
-  const p = draftParse(text), origin = p.origin || S.homeCity
+  const p = draftParse(text), hh = draftHh(text), origin = p.origin || homeOf(hh)
   const look = candidates(text).map((c) => ({ c, st: GEO.state[normCity(c)] })).filter((x) => x.st === 'pending' || x.st === 'miss' || x.st === 'offline')
   const lookHtml = look.map((x) => `<span class="pchip soft">${x.st === 'pending' ? `Recherche de « ${esc(x.c)} »…` : x.st === 'offline' ? `« ${esc(x.c)} » : recherche impossible hors ligne` : `« ${esc(x.c)} » introuvable`}</span>`).join('')
   const idea = !p.stops.length && typeof ideasHtml === 'function' ? ideasHtml(text) : ''
@@ -179,10 +188,11 @@ function previewChips(text) {
   const tot = p.nights.reduce((a, b) => a + b, 0)
   return `<div class="parse">
     <p class="parse-h">Wayline a compris <small>· touchez pour corriger</small></p>
-    <span class="pchip ${p.origin ? '' : 'soft'}">${ICON.route} depuis ${esc(CITIES[origin].n)}${p.origin ? '' : ' (votre ville)'}${p.roundTrip ? ', aller-retour' : ', aller simple'}</span>
+    <button class="pchip ${p.origin ? '' : 'soft'}" data-act="sheet" data-s="origin" aria-label="Changer la ville de départ">${ICON.route} depuis ${esc(CITIES[origin].n)}${p.roundTrip ? ', aller-retour' : ', aller simple'} <u>changer</u></button>
+    ${hh.id !== hhOf(null).id ? `<span class="pchip">${ICON.check} Foyer : ${esc(hh.name)}</span>` : ''}
     ${p.stops.map((k, i) => `<span class="pchip stop">${esc(CITIES[k].n)}<button class="pc-b" data-act="adj-n" data-i="${i}" data-d="-1" ${p.nights[i] <= 1 ? 'disabled' : ''} aria-label="Une nuit de moins à ${esc(CITIES[k].n)}">${ICON.minus}</button><b>${p.nights[i]} nuit${p.nights[i] > 1 ? 's' : ''}</b><button class="pc-b" data-act="adj-n" data-i="${i}" data-d="1" aria-label="Une nuit de plus à ${esc(CITIES[k].n)}">${ICON.plus}</button></span>`).join('')}
     <label class="pchip date ${p.dateGuessed ? 'soft' : ''}">${p.dateGuessed ? 'Date à préciser' : p.dateLabel ? 'Départ (' + esc(p.dateLabel) + ')' : 'Départ'} <input type="date" value="${p.start}" data-change="adj-start" aria-label="Date de départ"></label>
-    <span class="pchip soft">${tot} nuit${tot > 1 ? 's' : ''} · retour ${fmtDay(addDays(p.start, tot))}</span>${p.budget ? `<span class="pchip">Budget ${euro(budgetOf(p, hhOf(null)))}${p.budget.each ? ' (' + euro(p.budget.v) + '/pers.)' : ''}</span>` : ''}${groupChip(p.group)}${lookHtml}
+    <span class="pchip soft">${tot} nuit${tot > 1 ? 's' : ''} · retour ${fmtDay(addDays(p.start, tot))}</span>${p.budget ? `<span class="pchip">Budget ${euro(budgetOf(p, hh))}${p.budget.each ? ' (' + euro(p.budget.v) + '/pers.)' : ''}</span>` : ''}${groupChip(p.group, hh)}${lookHtml}
   </div>`
 }
 // « 2 adultes et 3 enfants » dans la phrase alors que le foyer actif est différent : on le signale au lieu de l'ignorer.
@@ -191,10 +201,10 @@ function groupInText(text) {
   const a = n(/ (\d+|[a-z]+) adultes? /), k = n(/ (\d+|[a-z]+) enfants? /)
   return a || k ? { a, k } : null
 }
-function groupChip(g) {
+function groupChip(g, hh) {
   if (!g) return ''
-  const c = hhCounts(hhOf(null)); if ((!g.a || g.a === c.adults) && (!g.k || g.k === c.kids.length)) return ''
-  return `<button class="pchip warn" data-act="sheet" data-s="hh-active">${ICON.alert} Votre foyer compte ${esc(hhLabel(hhOf(null)))} : ajuster</button>`
+  const c = hhCounts(hh); if ((!g.a || g.a === c.adults) && (!g.k || g.k === c.kids.length)) return ''
+  return `<button class="pchip warn" data-act="sheet" data-s="hh-active">${ICON.alert} « ${esc(hh.name)} » compte ${esc(hhLabel(hh))} : changer de foyer</button>`
 }
 const budgetOf = (p, hh) => (p.budget ? p.budget.v * (p.budget.each ? Math.max(1, hhCounts(hh).total) : 1) : null)
 function budgetHtml(t) {
@@ -209,7 +219,7 @@ function viewHome() {
   return `<main class="home">
     <header class="top"><div class="brand">${logo()}<b>Wayline</b><span class="beta">V${VERSION} · bêta</span></div><div class="top-a">${typeof cloudPill === 'function' ? cloudPill() : ''}<button class="icon-btn" data-act="go-settings" aria-label="Réglages">${ICON.gear}</button></div></header>
     <section class="hero">
-      <button class="hh-pill" data-act="sheet" data-s="hh-active">${hhPills(hh)}<span class="pill-edit">Modifier</span></button>
+      <button class="hh-pill" data-act="sheet" data-s="hh-active">${hhPills(hh)}<span class="pill-edit">Changer</span></button>
       <h1>Où allez-vous&nbsp;?</h1>
       <div class="describe">
         <textarea id="describe" rows="2" placeholder="Lisbonne, Porto puis Madrid, 10 jours en avril, départ Lyon" data-input="draft">${esc(R.draft)}</textarea>
@@ -281,7 +291,7 @@ function viewTrip() {
       <div class="top-a"><button class="icon-btn" data-act="share" aria-label="Partager ce voyage">${ICON.share}</button><button class="icon-btn" data-act="sheet" data-s="trip-set" aria-label="Paramètres du voyage">${ICON.gear}</button></div>
     </header>
     <div class="t-sum">
-      <button class="hh-pill small" data-act="sheet" data-s="hh-trip" aria-label="Modifier les voyageurs">${hhPills(hh)}<span class="pill-edit">${ICON.plus}</span></button>
+      <button class="hh-pill small" data-act="sheet" data-s="hh-trip" aria-label="Changer de foyer pour ce voyage">${hhPills(hh)}<span class="pill-edit">Changer</span></button>
       <div class="kpis">
         <div><b>${tt.b}</b><small>${tt.s}</small></div>
         <div><b>${fmtDur(tot.travel)}</b><small>de transport</small></div>
@@ -308,6 +318,7 @@ function tabFrise(t, hh, iss) {
   return `${banner}${demoTip || tip}
     <div class="frise-wrap">${friseHtml(t, hh, iss)}</div>
     <div class="legend"><span><i class="lg ok"></i>tout s'enchaîne</span><span><i class="lg warn"></i>attention</span><span><i class="lg bad"></i>conflit</span><span>${ICON.lock} réservé</span></div>
+    ${typeof doorListHtml === 'function' ? doorListHtml(t) : ''}
     ${flexHtml(t, hh)}
     <div class="issues">${iss.length ? iss.map(issueHtml).join('') : ''}</div>
     <button class="btn wide" data-act="sheet" data-s="addstop">${ICON.plus} Ajouter une étape</button>`
@@ -492,10 +503,11 @@ function tabToday(t, hh) {
   const legsToday = t.legs.map((l, i) => ({ l, i })).filter(({ l }) => l.date === iso && l.opt)
   const stIdx = t.stops.findIndex((st) => st.stay && stayDates(st.stay).includes(iso))
   const sleep = stIdx >= 0 ? t.stops[stIdx] : null
-  const legCards = legsToday.map(({ l }) => `<div class="today-card">
+  const legCards = legsToday.map(({ l, i }) => `<div class="today-card">
       <div class="tc-k">${modeIcon(l.opt.mode)} ${MODES[l.opt.mode].label} · ${esc(l.opt.label)}</div>
       <div class="tt"><div><b>${fmtTime(l.opt.dep)}</b><small>${esc(l.opt.depSt)}</small></div><i class="arrow"></i><div><b>${fmtTime(l.opt.arrMin)}${l.opt.arrOff ? ' <sup>+1</sup>' : ''}</b><small>${esc(l.opt.arrSt)}</small></div></div>
       <div class="tags">${l.booked ? '<span class="tag ok">' + ICON.ticket + ' Billet enregistré</span>' : '<span class="tag warn">Pas encore réservé</span>'}${l.opt.changes ? `<span class="tag">${l.opt.changes} changement${l.opt.changes > 1 ? 's' : ''}</span>` : '<span class="tag">Direct</span>'}<span class="tag">${fmtDur(l.opt.dur)}</span>${l.ref ? `<span class="tag">N° ${esc(l.ref)}</span>` : ''}</div>
+      ${typeof doorDayHtml === 'function' ? doorDayHtml(t, i) : ''}
     </div>`).join('')
   const arriving = sleep && sleep.stay.from === iso
   const stayCard = sleep ? `<div class="today-card">
@@ -519,15 +531,14 @@ function viewSettings() {
     <header class="top"><button class="icon-btn" data-act="home" aria-label="Retour">${ICON.back}</button><h1>Réglages</h1><span></span></header>
     <section><h2>Mes foyers</h2>
       ${S.households.map((h) => `<div class="row-hh ${h.id === S.activeHh ? 'on' : ''}"><button class="hh-pill" data-act="hh-activate" data-id="${h.id}">${hhPills(h)}</button>
-        <div class="row-a"><button class="btn sm" data-act="sheet" data-s="hh-edit" data-id="${h.id}">Modifier</button>${S.households.length > 1 ? `<button class="icon-btn sm" data-act="hh-del" data-id="${h.id}" aria-label="Supprimer">${ICON.x}</button>` : ''}</div></div>`).join('')}
+        <div class="row-a"><button class="btn sm" data-act="sheet" data-s="hh-edit" data-id="${h.id}">Modifier</button><button class="icon-btn sm" data-act="hh-ver" data-k="copy" data-id="${h.id}" aria-label="Copier ${esc(h.name)}">${ICON.copy}</button>${S.households.length > 1 ? `<button class="icon-btn sm" data-act="hh-del" data-id="${h.id}" aria-label="Supprimer">${ICON.x}</button>` : ''}</div></div>`).join('')}
       <button class="btn wide" data-act="sheet" data-s="hh-new">${ICON.plus} Ajouter un foyer (ex. « Week-end entre amis »)</button>
-      <p class="hint">Le foyer actif (surligné) sert aux nouveaux voyages.</p>
+      <p class="hint">Le foyer actif (surligné) sert aux nouveaux voyages. Chaque foyer a sa ville de départ, et chaque voyage peut avoir son foyer.</p>
     </section>
     <section><h2>Préférences</h2>
       <h3>Rythme</h3>${seg('pace', [['tranquille', 'Tranquille'], ['equilibre', 'Équilibré'], ['intense', 'Intense']])}
       <h3>Priorité</h3>${seg('priority', [['prix', 'Prix'], ['temps', 'Temps'], ['confort', 'Confort']])}
       <h3>Transports acceptés</h3><div class="modes">${Object.keys(MODES).map((m) => `<button class="mode-tg ${p.modes[m] ? 'on' : ''}" data-act="mode" data-m="${m}">${modeIcon(m)}<span>${MODES[m].label}</span></button>`).join('')}</div>
-      <label class="field"><span>Ville de départ habituelle</span><select data-change="home-city">${cityOptions(S.homeCity)}</select></label>
     </section>
     ${typeof srcSettingsHtml === 'function' ? srcSettingsHtml() : ''}
     ${typeof cloudSettingsHtml === 'function' ? `<details class="fold" ${keepOpen('cloud')}><summary><b>Synchroniser mes appareils</b><small>${cloudOn() ? 'activée' : 'facultatif, demande un compte GitHub'}</small></summary>${cloudSettingsHtml()}</details>` : ''}
@@ -539,18 +550,24 @@ function viewSettings() {
     </section>
     ${typeof privacyHtml === 'function' ? privacyHtml() : ''}
     <section><h2>À propos</h2><p class="hint">Wayline V${VERSION}, version bêta, fournie « en l'état », sans garantie. Avec les recherches réelles, Wayline trouve sur le web les vrais horaires, prix et logements disponibles et indique leur source ; les prix bougent, confirmez toujours sur le site du vendeur avant de payer. Un élément marqué « Estimation » n'a pas encore été cherché : il est calculé à partir des distances et n'est pas une offre. Les liens vers les offres (Skyscanner pour les vols, BlaBlaCar pour les trains, cars et covoiturages, Booking.com et Airbnb pour les logements, Rome2Rio, Google Maps) ouvrent directement la page de résultats, préremplie avec vos villes, dates et voyageurs. Les offres trouvées par la recherche sont classées par prix en tenant compte de la fiabilité du site : un site signalé « Prudence » doit être nettement moins cher pour passer devant un site officiel ou reconnu.</p>
-      <p class="hint">Sources : offres de Google Flights, Skyscanner, Omio, Booking.com, Airbnb et Google Hotels, obtenues par SerpApi ; recherche de villes <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (données GeoNames, licence CC BY 4.0). Polices Atkinson Hyperlegible et Bricolage Grotesque (SIL Open Font License 1.1), hébergées avec l'application. © 2026 Wayline. Tous droits réservés.</p></section>
+      <p class="hint">Sources : offres de Google Flights, Skyscanner, Omio, Booking.com, Airbnb et Google Hotels, obtenues par SerpApi ; liaisons Google Maps ; aéroports OurAirports (domaine public) ; recherche de villes <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (données GeoNames, licence CC BY 4.0). Polices Atkinson Hyperlegible et Bricolage Grotesque (SIL Open Font License 1.1), hébergées avec l'application. © 2026 Wayline. Tous droits réservés.</p></section>
   </main>`
 }
-function cityOptions(sel) { return Object.entries(CITIES).sort((a, b) => a[1].n.localeCompare(b[1].n)).map(([k, c]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(c.n)}</option>`).join('') }
 
 /* ---------- Feuilles (panneaux du bas) ---------- */
 function viewSheet() {
   const sh = R.sheet, t = trip(), hh = t ? hhOf(t) : hhOf(null)
   let title = '', body = ''
-  if (sh.s.startsWith('hh')) {
-    title = sh.s === 'hh-trip' ? 'Qui voyage ?' : sh.s === 'hh-new' ? 'Nouveau foyer' : 'Modifier le foyer'
-    body = hhEditor(editHh) + `${sh.s === 'hh-trip' ? '<p class="hint">Les prix et logements non réservés se recalculent pour ce foyer.</p>' : ''}<button class="btn primary big wide" data-act="hh-save">Enregistrer</button>`
+  if (sh.s === 'hh-pick') {
+    title = sh.trip ? 'Qui fait ce voyage ?' : 'Avec quel foyer partez-vous ?'
+    body = hhPickHtml(sh)
+  } else if (sh.s === 'origin') {
+    title = 'D\'où partez-vous ?'
+    body = cityPick('draft-origin', draftParse(R.draft).origin || homeOf(draftHh(R.draft)), 'Ville de départ de ce voyage') + '<p class="hint">Grande ville ou village, partout dans le monde : Wayline trouve les aéroports les plus proches.</p>'
+  } else if (sh.s.startsWith('hh')) {
+    const others = S.trips.filter((x) => x.hhId === editHh.id && !(sh.trip && x.id === R.tripId)).length, exists = S.households.some((h) => h.id === editHh.id)
+    title = exists ? 'Modifier le foyer' : 'Nouveau foyer'
+    body = hhEditor(editHh) + (sh.trip && exists ? `<button class="btn primary big wide" data-act="hh-save-as">Garder ces voyageurs pour ce voyage seulement</button><button class="btn wide" data-act="hh-save">Modifier « ${esc((S.households.find((h) => h.id === editHh.id) || editHh).name)} » partout${others ? ` (${others} autre${others > 1 ? 's' : ''} voyage${others > 1 ? 's' : ''})` : ''}</button>` : `<button class="btn primary big wide" data-act="hh-save">Enregistrer</button>${others ? `<p class="hint">Ce foyer sert à ${others} voyage${others > 1 ? 's' : ''} : les prix non réservés y seront à rechercher.</p>` : ''}`)
   } else if (sh.s === 'stop') {
     const st = t.stops[sh.i], C = CITIES[st.city], e = expectedStay(t, sh.i)
     title = C.n
@@ -575,6 +592,7 @@ function viewSheet() {
     title = `${CITIES[l.from].n} → ${CITIES[l.to].n}`
     const opts = legOptions(l.from, l.to, exp, hh).sort((a, b) => a.dep - b.dep), refP = Math.min(...opts.map((x) => x.price))
     body = `<p class="hint">${fmtDayLong(exp)} · ${l.booked ? ICON.lock + ' billet réservé, ' + (o.cancellable ? 'échangeable' : o.real ? 'conditions d\'échange à vérifier' : 'non échangeable') : 'choisissez votre départ'}</p>
+      ${typeof doorHtml === 'function' ? doorHtml(t, sh.i) : ''}
       ${typeof liveLegHtml === 'function' ? liveLegHtml(t, sh.i) : ''}
       <details class="est" ${o && !o.real ? 'open' : ''}><summary>Horaires types (en attendant les vraies offres)</summary>
       <div class="opts">${opts.map((x) => `<button class="opt ${o && x.key === o.key ? 'on' : ''} ${S.prefs.modes[x.mode] ? '' : 'off'}" data-act="pick-leg" data-i="${sh.i}" data-key="${x.key}" ${l.booked ? 'disabled' : ''}>
@@ -597,7 +615,7 @@ function viewSheet() {
     body = inviteSheet(sh)
   } else if (sh.s === 'addstop') {
     title = 'Ajouter une étape'
-    body = `<label class="field"><span>Ville (partout dans le monde)</span><input id="new-city" list="city-list" placeholder="Séoul, Kyoto, Cusco…" autocomplete="off"><datalist id="city-list">${Object.values(CITIES).map((c) => `<option value="${esc(c.n)}">`).join('')}</datalist></label>
+    body = `${cityPick('new-city', null, 'Ville (partout dans le monde)')}
       <label class="field"><span>Position</span><select id="new-pos">${t.stops.map((s, i) => `<option value="${i + 1}" ${i === t.stops.length - 1 ? 'selected' : ''}>Après ${esc(CITIES[s.city].n)}</option>`).join('')}<option value="0">En premier</option></select></label>
       <label class="field"><span>Nuits</span><input id="new-n" type="number" inputmode="numeric" min="1" max="60" value="2"></label>
       <button class="btn primary big wide" data-act="add-stop">Ajouter</button>`
@@ -611,7 +629,7 @@ function viewSheet() {
     title = 'Paramètres du voyage'
     body = `<label class="field"><span>Date de départ</span><input type="date" value="${t.start}" data-change="trip-start"></label>
       <label class="field"><span>Budget total (€, facultatif)</span><input inputmode="numeric" value="${t.budget || ''}" placeholder="ex. 1500" data-change="trip-budget"></label>
-      <label class="field"><span>Ville de départ</span><select data-change="trip-origin">${cityOptions(t.origin)}</select></label>
+      ${cityPick('trip-origin', t.origin, 'Ville de départ (partout dans le monde)')}
       <label class="check"><input type="checkbox" ${t.roundTrip ? 'checked' : ''} data-change="trip-round"> Revenir à ${esc(CITIES[t.origin].n)} à la fin</label>
       <label class="field"><span>Foyer</span><select data-change="trip-hh">${S.households.map((h) => `<option value="${h.id}" ${h.id === hh.id ? 'selected' : ''}>${esc(h.name)} (${esc(hhLabel(h))})</option>`).join('')}</select></label>
       <button class="btn wide" data-act="share">${ICON.share} Partager ce voyage par un lien</button>
@@ -623,10 +641,10 @@ function viewSheet() {
 /* ---------- Actions ---------- */
 function openSheet(s, extra) {
   R.sheet = Object.assign({ s }, extra || {})
-  if (s === 'hh-trip') editHh = clone(hhOf(trip()))
-  else if (s === 'hh-active') { editHh = clone(hhOf(null)); R.sheet.s = 'hh-edit'; R.sheet.id = editHh.id }
-  else if (s === 'hh-edit') editHh = clone(S.households.find((h) => h.id === extra.id))
-  else if (s === 'hh-new') editHh = { id: uid(), name: 'Entre amis', adults: 4, children: [], isNew: true }
+  if (s === 'hh-trip' || s === 'hh-active') { R.sheet.s = 'hh-pick'; R.sheet.trip = s === 'hh-trip' }
+  else if (s === 'hh-edit') editHh = clone(S.households.find((h) => h.id === extra.id) || hhOf(null))
+  else if (s === 'hh-new') editHh = { id: uid(), name: 'Entre amis', adults: 4, children: [], home: homeOf(hhOf(null)) }
+  R.cp = null
   render()
 }
 function commitTrip(t, reprice) { sync(t, hhOf(t), reprice); save(); render() }
@@ -644,7 +662,7 @@ async function createTrip(text) {
   }
   if (!p.stops.length) { toast(typeof ideasHtml === 'function' && ideasHtml(text) ? 'Choisissez un des itinéraires proposés, ou citez une ville.' : 'Je n\'ai reconnu aucune ville. Essayez « Lisbonne puis Porto, 6 jours en mai ».'); return }
   if (!S.households.length) { R.pendingCreate = text; R.view = 'onboard'; R.ob = 0; editHh = null; toast('Dites-moi d\'abord qui voyage : sans cela, pas de prix juste.'); render(); return }
-  const hh = hhOf(null), t = newTrip(p, S.homeCity)
+  const hh = draftHh(text), t = newTrip(p, homeOf(hh))
   t.hhId = hh.id
   const bud = budgetOf(p.budget ? p : { budget: parseBudget(text) }, hh); if (bud) t.budget = bud
   const sc = scenarios(t, hh, S.prefs), rec = sc.find((s) => s.recommended)
@@ -670,7 +688,6 @@ function ensureHh() { if (!S.households.find((h) => h.id === editHh.id)) S.house
 function saveHh() {
   const name = (document.getElementById('hh-name') || {}).value
   if (name != null) editHh.name = name.trim() || suggestName(editHh)
-  delete editHh.isNew
   const i = S.households.findIndex((h) => h.id === editHh.id)
   if (i >= 0) S.households[i] = editHh; else S.households.push(editHh)
   if (!S.activeHh) S.activeHh = editHh.id
@@ -698,12 +715,29 @@ const ACTIONS = {
   'kid-age': (el) => { const c = editHh.children.find((x) => x.id === el.dataset.id); c.age = Math.max(0, Math.min(17, c.age + Number(el.dataset.d))); render() },
   'hh-save': () => {
     saveHh()
-    if (R.sheet.s === 'hh-trip' && trip()) trip().hhId = editHh.id
-    if (R.sheet.s === 'hh-new') S.activeHh = editHh.id
-    save(); R.sheet = null; render(); toast('Foyer enregistré. Les prix ont été recalculés.')
+    if (R.sheet.trip && trip()) setTripHh(trip(), editHh.id)
+    else if (R.sheet.s === 'hh-new') S.activeHh = editHh.id
+    save(); R.sheet = null; render(); toast(`Foyer « ${editHh.name} » enregistré.`)
+  },
+  'hh-save-as': () => { // les autres voyages gardent le foyer d'origine
+    const base = S.households.find((h) => h.id === editHh.id), typed = document.getElementById('hh-name').value.trim()
+    editHh = Object.assign(clone(editHh), { id: uid(), name: typed })
+    if (base && typed === base.name) document.getElementById('hh-name').value = freeName(`${base.name} · ${CITIES[trip().stops[0].city].n}`.slice(0, 30))
+    saveHh(); setTripHh(trip(), editHh.id); save(); R.sheet = null; render(); toast(`« ${editHh.name} » créé pour ce voyage. Vos autres voyages ne changent pas.`)
+  },
+  'hh-use': (el) => {
+    const id = el.dataset.id
+    if (R.sheet.trip) { const moved = setTripHh(trip(), id); R.sheet = null; save(); render(); toast(`Voyage pour « ${hhOf(trip()).name} »${moved ? ', au départ de ' + CITIES[trip().origin].n : ''}.`) }
+    else { S.activeHh = id; R.sheet = null; save(); render() }
+  },
+  'hh-ver': (el) => { // nouvelle version à partir d'un foyer existant
+    const forTrip = !!(R.sheet && R.sheet.trip), base = S.households.find((h) => h.id === el.dataset.id) || hhOf(forTrip ? trip() : null), v = HH_VERS[el.dataset.k]
+    R.sheet = { s: 'hh-new', trip: forTrip }; R.cp = null
+    editHh = Object.assign(clone(base), { id: uid(), children: base.children.map((c) => ({ id: uid(), age: c.age })) }, v.make(base))
+    editHh.name = freeName(v.n || base.name); render()
   },
   'hh-activate': (el) => { S.activeHh = el.dataset.id; save(); render() },
-  'hh-del': (el) => { const id = el.dataset.id; S.households = S.households.filter((h) => h.id !== id); if (S.activeHh === id) S.activeHh = S.households[0].id; S.trips.forEach((t) => { if (t.hhId === id) t.hhId = S.activeHh }); save(); render() },
+  'hh-del': (el) => { const id = el.dataset.id, used = S.trips.filter((t) => t.hhId === id); if (used.length && !confirmInline('hh-' + id)) return toast(`Ce foyer sert à ${used.length} voyage${used.length > 1 ? 's' : ''}. Touchez encore pour le supprimer.`); S.households = S.households.filter((h) => h.id !== id); if (S.activeHh === id) S.activeHh = S.households[0].id; used.forEach((t) => setTripHh(t, S.activeHh)); save(); render() },
   pref: (el) => { S.prefs[el.dataset.k] = el.dataset.v; save(); render() },
   mode: (el) => { const m = el.dataset.m; S.prefs.modes[m] = !S.prefs.modes[m]; if (!Object.values(S.prefs.modes).some(Boolean)) S.prefs.modes[m] = true; save(); render() },
   'go-settings': () => { R.view = 'settings'; render() },
@@ -713,7 +747,7 @@ const ACTIONS = {
   demo: () => createDemo(),
   'open-trip': (el) => { R.view = 'trip'; R.tripId = el.dataset.id; R.tab = 'frise'; R.dayIdx = null; R.friseScroll = 0; render(); window.scrollTo(0, 0) },
   tab: (el) => { R.tab = el.dataset.k; R.sheet = null; render() },
-  sheet: (el) => openSheet(el.dataset.s, { i: el.dataset.i != null ? Number(el.dataset.i) : undefined, id: el.dataset.id, kind: el.dataset.kind }),
+  sheet: (el) => openSheet(el.dataset.s, { i: el.dataset.i != null ? Number(el.dataset.i) : undefined, id: el.dataset.id, kind: el.dataset.kind, trip: !!el.dataset.trip }),
   'close-sheet': () => { R.sheet = null; render() },
   'adj-n': (el) => { const p = draftParse(R.draft), i = Number(el.dataset.i); R.adj.nights[i] = Math.max(1, Math.min(60, p.nights[i] + Number(el.dataset.d))); updatePreview() },
   share: () => shareTrip(trip()),
@@ -756,7 +790,7 @@ const ACTIONS = {
   'add-stop': async () => {
     const raw = document.getElementById('new-city').value.trim(), pos = Number(document.getElementById('new-pos').value), nn = document.getElementById('new-n').value
     if (!raw) return toast('Tapez le nom d\'une ville.')
-    let city = resolveCity(raw) || ((findCities(raw).found[0] || {}).k)
+    let city = (R.cp && R.cp.key && R.cp.name === raw ? R.cp.key : null) || resolveCity(raw) || ((findCities(raw).found[0] || {}).k)
     if (!city) { toast(`Recherche de « ${raw} »…`); city = await geocode(raw) }
     if (!city) return toast(GEO.state[normCity(raw)] === 'offline' ? 'Pas de réseau : seules les villes intégrées sont disponibles.' : `« ${raw} » introuvable. Vérifiez l'orthographe.`)
     const t = trip(), hh = hhOf(t)
@@ -806,7 +840,16 @@ const CAND_STOP = /^(depart|departs|depuis|au|aux|de|d|du|des|a|en|vers|puis|et|
 const CAND_BAD = /^(\d.*|jours?|j|nuits?|semaines?|mois|week|end|weekend|debut|mi|fin|demain|simple|famille|enfants?|amis|ans?|adultes?|bebe|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|20\d\d|vacances|noel|paques|ete|hiver|printemps|automne|toussaint)$/
 function candidates(text) {
   const out = []
-  norm(text).split(/[,;.\n]|\bpuis\b|\bet\b|\bensuite\b|->|→|\bvia\b|\bpar\b|\bavant\b|\bapres\b/).forEach((seg) => {
+  // « … départ Chartres », même sans virgule : la ville de départ est lue à part.
+  const src = norm(text).replace(/\b(?:au depart d[e ]|depart d[e ]|en partant d[e ]|depart|depuis)\s+([a-z][a-z -]*)/g, (all, rest) => {
+    const w = [], all0 = rest.split(/\s+/).filter(Boolean)
+    for (const x of all0) { if (w.length > 3 || CAND_BAD.test(x) || /^(puis|et|vers|pour|avec|par|via|ensuite|retour)$/.test(x)) break; w.push(x) }
+    while (w.length > 1 && /^(en|a|au|le|la|de|du|on|je|nous)$/.test(w[w.length - 1])) w.pop()
+    const name = w.join(' ') // l'article compte : « La Bourboule »
+    if (name.length > 2 && !CAND_STOP.test(name) && !resolveCity(name) && !findCities(name).found.length) out.push(name)
+    return ' ; ' + all0.slice(w.length).join(' ')
+  })
+  src.split(/[,;.\n]|\bpuis\b|\bet\b|\bensuite\b|->|→|\bvia\b|\bpar\b|\bavant\b|\bapres\b/).forEach((seg) => {
     const w = seg.replace(/[^a-z0-9 -]/g, ' ').split(/\s+/).filter(Boolean)
     while (w.length && CAND_STOP.test(w[0])) w.shift()
     while (w.length && CAND_STOP.test(w[w.length - 1])) w.pop()
@@ -816,6 +859,81 @@ function candidates(text) {
     if (!out.includes(name)) out.push(name)
   })
   return out
+}
+// Une ville trouvée en ligne devient une ville de Wayline ; deux villes du même nom restent distinctes.
+function geoCity(res, alias) {
+  const cc = res.country_code.toUpperCase(), at = { lat: res.latitude, lon: res.longitude }, near = (k) => CITIES[k] && CITIES[k].cc === cc && kmOf(CITIES[k], at) < 40, known = resolveCity(res.name)
+  if (known && near(known)) { if (alias) { CITIES[known].a = [...(CITIES[known].a || []), alias]; ALIASES = buildAliases() } return known }
+  let k = 'x-' + normCity(res.name).replace(/ /g, '-') + '-' + cc.toLowerCase()
+  if (CITIES[k] && !near(k)) k += '-' + Math.round(at.lat * 10) + '-' + Math.round(at.lon * 10)
+  if (CITIES[k]) return k
+  const c = { n: res.name, ...at, cc, tz: tzOffset(res.timezone, todayIso()), p: REGION_PRICE[COUNTRY_REGION(cc)] || 100, a: alias ? [alias] : [], custom: true, island: false, region: res.admin1 || '' }
+  S.custom[k] = c; save(); addCity(k, c); ALIASES = buildAliases()
+  return k
+}
+/* ---------- Choisir une ville : on tape, on touche (villes intégrées et recherche mondiale) ---------- */
+const countryOf = (cc) => { try { return cc ? new Intl.DisplayNames(['fr'], { type: 'region' }).of(cc) : '' } catch (e) { return cc || '' } }
+function cityPick(id, key, label) {
+  return `<div class="field cp"><label for="${id}"><span>${label}</span></label><input id="${id}" data-input="cp" data-pick="${id}" value="${key && CITIES[key] ? esc(CITIES[key].n) : ''}" placeholder="Tapez une ville : Chartres, Séoul, Cusco…" autocomplete="off" autocapitalize="words" spellcheck="false"><div class="cp-list" id="cp-${id}" aria-live="polite">${R.cp && R.cp.id === id ? cpListHtml() : ''}</div></div>`
+}
+function cpListHtml() {
+  const c = R.cp; if (!c || !c.q) return ''
+  return c.list.map((x, n) => `<button type="button" data-act="cp-pick" data-n="${n}"><b>${esc(x.n)}</b><small>${esc([x.region, countryOf(x.cc)].filter(Boolean).join(', '))}</small></button>`).join('') + (c.st === 'pending' ? '<p class="hint"><span class="spin"></span> Recherche dans le monde entier…</p>' : c.st === 'offline' ? '<p class="hint">Pas de réseau : seules les villes intégrées sont proposées.</p>' : c.list.length ? '' : '<p class="hint">Aucune ville de ce nom. Vérifiez l\'orthographe.</p>')
+}
+let cpT
+function cpInput(el) {
+  const id = el.dataset.pick, raw = el.value.trim(), q = normCity(raw), draw = () => { const b = document.getElementById('cp-' + id); if (b) b.innerHTML = cpListHtml() }
+  clearTimeout(cpT)
+  if (q.length < 2) { R.cp = null; const b = document.getElementById('cp-' + id); if (b) b.innerHTML = ''; return }
+  const local = [...new Set(ALIASES.filter((x) => x.a.startsWith(q)).sort((a, b) => a.a.length - b.a.length).map((x) => x.k))].slice(0, 4).map((k) => ({ key: k, n: CITIES[k].n, cc: CITIES[k].cc, lat: CITIES[k].lat, lon: CITIES[k].lon, region: (S.custom[k] || {}).region || '' }))
+  const c = R.cp = { id, q, list: local, st: 'pending' }; draw()
+  cpT = setTimeout(async () => {
+    try {
+      const j = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(raw)}&count=8&language=fr&format=json`)).json()
+      for (const x of j.results || []) if (x.country_code && x.latitude != null && /^PPL/.test(x.feature_code || 'PPL') && !c.list.some((y) => kmOf(y, { lat: x.latitude, lon: x.longitude }) < 15)) c.list.push({ res: x, n: x.name, cc: x.country_code.toUpperCase(), lat: x.latitude, lon: x.longitude, region: [x.admin2, x.admin1].filter(Boolean)[0] || '' })
+      c.st = 'ok'
+    } catch (e) { c.st = 'offline' }
+    if (R.cp === c) draw()
+  }, 300)
+}
+const PICKS = {
+  'hh-home': (k) => { editHh.home = k; render() },
+  'draft-origin': (k) => { draftParse(R.draft); R.adj.origin = k; R.sheet = null; render() },
+  'trip-origin': (k) => { const t = trip(); t.origin = k; commitTrip(t); toast(`Départ de ${CITIES[k].n}.`) },
+  'new-city': (k, name) => { R.cp = { id: 'new-city', key: k, name, q: '', list: [] }; document.getElementById('new-city').value = name; document.getElementById('cp-new-city').innerHTML = '' },
+}
+ACTIONS['cp-pick'] = (el) => {
+  const c = R.cp, x = c && c.list[Number(el.dataset.n)]; if (!x) return
+  R.cp = null; PICKS[c.id](x.key || geoCity(x.res), x.n)
+}
+
+/* ---------- Plusieurs foyers : un par façon de voyager ---------- */
+const HH_VERS = {
+  nokids: { n: 'Sans les enfants', ok: (h) => h.children.length > 0, make: () => ({ children: [] }) },
+  solo: { n: 'En solo', ok: (h) => h.adults > 1 || h.children.length > 0, make: () => ({ adults: 1, children: [] }) },
+  friends: { n: 'Entre amis', ok: () => true, make: () => ({ adults: 4, children: [], addr: '' }) },
+  copy: { n: '', ok: () => true, make: () => ({}) },
+}
+const freeName = (n) => { let x = n, k = 2; while (S.households.some((h) => h.name === x)) x = `${n} ${k++}`; return x }
+// Un foyer cité dans la phrase (« Rome entre amis ») est choisi d'office.
+function draftHh(text) {
+  const t = ' ' + normCity(text) + ' '
+  return S.households.find((h) => { const n = normCity(h.name); if (n.length < 4 || resolveCity(n)) return false; const i = t.indexOf(' ' + n + ' '); return i >= 0 && !/^(jours?|nuits?|semaines?|mois|villes?|adultes?|enfants?) /.test(t.slice(i + n.length + 2)) }) || hhOf(null)
+}
+// Changer le foyer d'un voyage : son départ suit s'il venait du foyer d'avant et que rien n'est réservé.
+function setTripHh(t, id) {
+  const from = homeOf(hhOf(t)), to = homeOf(S.households.find((h) => h.id === id)), move = t.origin === from && to !== from && !t.legs.some((l) => l.booked)
+  t.hhId = id; if (move) t.origin = to
+  sync(t, hhOf(t), true); return move
+}
+function hhPickHtml(sh) {
+  const cur = sh.trip ? hhOf(trip()) : hhOf(null), have = new Set(S.households.map(paxSig))
+  const vers = Object.entries(HH_VERS).filter(([k, v]) => k !== 'copy' && v.ok(cur) && !have.has(paxSig(Object.assign({}, cur, v.make(cur)))))
+  return `${S.households.map((h) => `<div class="hh-row ${h.id === cur.id ? 'on' : ''}"><button class="hh-main" data-act="hh-use" data-id="${h.id}" aria-pressed="${h.id === cur.id}">${hhPills(h)}<small class="hh-from">${ICON.home} ${esc(CITIES[homeOf(h)].n)}</small></button>
+      <button class="btn sm" data-act="sheet" data-s="hh-edit" data-id="${h.id}" ${sh.trip ? 'data-trip="1"' : ''}>Modifier</button></div>`).join('')}
+    <h3>Créer une autre version</h3>
+    <div class="add-row">${vers.map(([k, v]) => `<button class="chip-btn" data-act="hh-ver" data-k="${k}">${ICON.plus} ${v.n}</button>`).join('')}<button class="chip-btn" data-act="hh-ver" data-k="copy">${ICON.copy} Copier « ${esc(cur.name)} »</button></div>
+    <p class="hint">${sh.trip ? 'Le changement ne concerne que ce voyage. Les prix non réservés seront à rechercher pour ces voyageurs.' : 'Le foyer choisi sert aux prochains voyages ; ceux déjà créés gardent le leur. Vous pouvez aussi le citer dans la phrase, par exemple « Rome entre amis ».'}</p>`
 }
 function geocode(name) {
   const key = normCity(name)
@@ -827,13 +945,7 @@ function geocode(name) {
       const list = (j.results || []).filter((x) => x.country_code && x.latitude != null)
       const res = list.find((x) => /^PPL/.test(x.feature_code || '')) || list[0]
       if (!res) { GEO.state[key] = 'miss'; return null }
-      const cc = res.country_code.toUpperCase()
-      const k = 'x-' + normCity(res.name).replace(/ /g, '-') + '-' + cc.toLowerCase()
-      const known = resolveCity(res.name)
-      if (known && CITIES[known].cc === cc) { GEO.state[key] = 'ok'; CITIES[known].a = [...(CITIES[known].a || []), name]; ALIASES = buildAliases(); return known }
-      const c = { n: res.name, lat: res.latitude, lon: res.longitude, cc, tz: tzOffset(res.timezone, todayIso()), p: REGION_PRICE[COUNTRY_REGION(cc)] || 100, a: [name], custom: true,
-        island: false, region: res.admin1 || '' }
-      S.custom[k] = c; save(); addCity(k, c); ALIASES = buildAliases()
+      const k = geoCity(res, name)
       GEO.state[key] = 'ok'
       return k
     })
@@ -888,20 +1000,20 @@ root.addEventListener('input', (e) => {
   const k = e.target.dataset.input
   if (k === 'draft') { R.draft = e.target.value; updatePreview(); scheduleLookup() }
   if (k === 'hh-name' && editHh) editHh.name = e.target.value
+  if (k === 'hh-addr' && editHh) editHh.addr = e.target.value.trim()
+  if (k === 'cp') cpInput(e.target)
 })
 root.addEventListener('keydown', (e) => { if (e.target.id === 'describe' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (R.draft.trim()) createTrip(R.draft) } })
 root.addEventListener('change', async (e) => {
   const k = e.target.dataset.change, t = trip()
-  if (k === 'home-city') { S.homeCity = e.target.value; save() }
   if (k === 'adj-start' && e.target.value) { draftParse(R.draft); R.adj.start = e.target.value; updatePreview() }
   if (k === 'trip-start' && e.target.value) {
     const first = t.dateGuessed; t.start = e.target.value; delete t.dateGuessed; commitTrip(t, true)
     if (first && typeof liveReady === 'function' && liveReady() && LV.auto) searchTrip(t.id, true)
   }
   if (k === 'trip-budget') { const v = Math.round(num(e.target.value.replace(/[\s\u00a0\u202f]/g, '')) || 0); if (v > 0) t.budget = v; else delete t.budget; save(); render() }
-  if (k === 'trip-origin') { t.origin = e.target.value; commitTrip(t) }
   if (k === 'trip-round') { t.roundTrip = e.target.checked; commitTrip(t) }
-  if (k === 'trip-hh') { t.hhId = e.target.value; commitTrip(t, true) }
+  if (k === 'trip-hh') { setTripHh(t, e.target.value); save(); render() }
   if (k === 'import') {
     try { const data = JSON.parse(await e.target.files[0].text()); if (!data.trips || !data.households) throw 0; S = Object.assign(DEFAULT(), data); save(); R.view = 'home'; render(); toast('Sauvegarde ouverte.') } catch (err) { toast('Ce fichier n\'est pas une sauvegarde Wayline.') }
   }
@@ -942,7 +1054,7 @@ const unb64u = (s) => { const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/')
 async function zip(u8, how) { const s = new Blob([u8]).stream().pipeThrough(how === 'in' ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw')); return new Uint8Array(await new Response(s).arrayBuffer()) }
 function sharePayload(t) {
   const hh = hhOf(t), tr = clone(t)
-  tr.legs.forEach((l) => { delete l.real; delete l.miss; delete l.ref; delete l.paid; if (l.opt && l.opt.rt) l.opt = Object.assign({}, l.opt, { rt: Object.assign({}, l.opt.rt, { token: null }) }) }); tr.stops.forEach((s) => { delete s.real; delete s.miss; if (s.stay) { delete s.stay.ref; delete s.stay.paid } })
+  tr.legs.forEach((l) => { delete l.real; delete l.tr; delete l.miss; delete l.ref; delete l.paid; if (l.opt && l.opt.rt) l.opt = Object.assign({}, l.opt, { rt: Object.assign({}, l.opt.rt, { token: null }) }) }); tr.stops.forEach((s) => { delete s.real; delete s.miss; if (s.stay) { delete s.stay.ref; delete s.stay.paid } })
   delete tr.demo; delete tr.ignored
   const cities = {}; [tr.origin, ...tr.stops.map((s) => s.city)].forEach((k) => { if (S.custom && S.custom[k]) cities[k] = S.custom[k] })
   return { app: 'wayline', v: 1, trip: tr, hh: { name: hh.name, adults: hh.adults, children: hh.children }, cities }

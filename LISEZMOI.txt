@@ -1,10 +1,11 @@
-WAYLINE V2.3 (BÊTA) – Votre voyage multidestinations, sans conflit.
+WAYLINE V2.4 (BÊTA) – Votre voyage multidestinations, sans conflit.
 ===================================================================
 
 Wayline assemble logements et trajets d'un voyage en plusieurs étapes, vérifie que
 tout s'enchaîne (dates, horaires, accueil, correspondances, enfants) et propose
 trois scénarios complets pour décider vite. Toutes les destinations du monde :
-286 villes intégrées (hors ligne) et recherche en ligne de toutes les autres.
+286 villes intégrées (hors ligne) et recherche en ligne de toutes les autres,
+au départ comme à l'arrivée. Plusieurs foyers, et chaque trajet compté de porte à porte.
 
 VRAIES OFFRES (DEPUIS LA V2.0)
 Wayline interroge directement Google Flights et Skyscanner (vols), Omio (trains,
@@ -46,4 +47,4 @@ Sans synchronisation : Réglages > Mes données > « Enregistrer une sauvegarde 
 puis sur l'autre appareil « Ouvrir une sauvegarde… ».
 
 NOUVEAUTÉS
-Voir NOUVEAUTES_V2.3.txt (et les fichiers NOUVEAUTES des versions précédentes).
+Voir NOUVEAUTES_V2.4.txt (et les fichiers NOUVEAUTES des versions précédentes).

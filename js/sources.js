@@ -61,7 +61,8 @@ const AIRPORTS = { paris: 'pari', lyon: 'lys', marseille: 'mrs', nice: 'nce', bo
 const iataOk = (s) => /^[a-z]{3,4}$/i.test(String(s || ''))
 function airportOf(key, leg, side) {
   const fromAi = leg && leg.iata && leg.iata[side]
-  return AIRPORTS[key] || (iataOk(fromAi) ? String(fromAi).toLowerCase() : null)
+  const near = !AIRPORTS[key] && !iataOk(fromAi) && CITIES[key] && CITIES[key].custom ? airportsNear(CITIES[key])[0] : null
+  return AIRPORTS[key] || (iataOk(fromAi) ? String(fromAi).toLowerCase() : near ? near.id.toLowerCase() : null)
 }
 
 /* ---------- Liens préremplis ---------- */
