@@ -108,6 +108,8 @@ function tripIcs(t) {
   t.stops.forEach((st, i) => {
     const s = st.stay; if (!s || s.nights < 1) return
     ev('l' + i, ['DTSTART;VALUE=DATE:' + d(s.from), 'DTEND;VALUE=DATE:' + d(addDays(s.from, s.nights)), 'SUMMARY:' + e(`${s.name}, ${CITIES[st.city].n}`), s.addr ? 'LOCATION:' + e(s.addr) : '', 'DESCRIPTION:' + e(`Arrivée : ${stayHours(s)}\nDépart : ${stayOut(s)}\n${state(s, s.real)}`), 'TRANSP:TRANSPARENT'])
+    const c = s.cancellable && Date.parse(s.cancelUntil) // dernier moment pour annuler sans frais, rappelé deux jours avant
+    if (c && c > Date.now()) { const z = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, ''); ev('a' + i, ['DTSTART:' + z(c - 36e5), 'DTEND:' + z(c), 'SUMMARY:' + e(`Dernier moment pour annuler sans frais : ${s.name}`), 'DESCRIPTION:' + e('Revérifiez le prix dans Wayline avant cette date. Date à confirmer sur votre réservation.'), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(`Annulation gratuite bientôt terminée : ${s.name}`), 'TRIGGER:-P2D', 'END:VALARM']) }
   })
   out.push('END:VCALENDAR')
   const enc = new TextEncoder()

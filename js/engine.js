@@ -361,7 +361,7 @@ function scoreOpt(o, strat, hh, until) {
   return s
 }
 // Vraies offres déjà trouvées pour ce trajet ou ce logement, si elles concernent encore les bonnes dates.
-const realLegOpts = (l, date) => (l.real && l.real.date === date ? l.real.opts.filter((o) => !o.noPrice) : [])
+const realLegOpts = (l, date) => (l.real && l.real.date === date ? l.real.opts.filter((o) => !o.noPrice && !o.pair && !(o.rt && o.rt.far)) : [])
 const realStayOpts = (st, e) => (st.real && st.real.from === e.from && st.real.nights === e.nights ? st.real.opts.filter((o) => !o.noPrice) : [])
 const score10 = (s) => { const m = /^(\d+(?:[.,]\d+)?)\s*\/\s*(5|10)/.exec(String(s.rating || '')); return m ? Number(m[1].replace(',', '.')) * (m[2] === '5' ? 2 : 1) : 7 }
 function pickRealStay(opts, strat) {
@@ -369,7 +369,7 @@ function pickRealStay(opts, strat) {
   return opts.slice().sort((a, b) => val(a) - val(b))[0]
 }
 // Aller et retour d'un même billet : indissociables, on les garde tels quels dans chaque scénario.
-const isRoundTicket = (t, l) => !!(l.opt && l.opt.real && (l.opt.rt || t.legs.some((x) => x !== l && x.opt && x.opt.real && x.opt.rt && x.opt.rt.ret === l.date && x.from === l.to && x.to === l.from)))
+const isRoundTicket = (t, l) => !!(l.opt && l.opt.real && (l.opt.rt || l.opt.pair || t.legs.some((x) => x !== l && x.opt && x.opt.real && x.opt.rt && x.opt.rt.ret === l.date && x.from === l.to && x.to === l.from)))
 function buildScenario(trip, hh, prefs, strat) {
   const t = clone(trip)
   rebuildLegs(t)
@@ -418,19 +418,6 @@ function whyText(s, hh, prefs, list) {
   if (s.key === 'cheap') return `Le prix le plus bas pour ${hhLabel(hh)} : ${modesSummary(s.trip)}, studios non annulables.${s.bad + s.warn ? ` À vérifier : ${s.bad + s.warn} point${s.bad + s.warn > 1 ? 's' : ''} sur la frise.` : ''}`
   if (s.key === 'fast') return `Le moins de temps en transport : ${fmtDur(s.tot.travel)} porte-à-porte au total (${modesSummary(s.trip)}), hôtels avec réception 24 h/24.${cmp}`
   return `Le moins de fatigue${c.kids.length ? ' pour les enfants' : ''} : ${s.tot.changes ? s.tot.changes + ' changement' + (s.tot.changes > 1 ? 's' : '') : 'aucun changement'}, arrivées avant la fermeture de l'accueil, ${c.persons > 2 ? 'appartements 2 chambres' : 'hôtels'} annulables.${s.tot.travel > fastest ? ` ${fmtDur(s.tot.travel - fastest)} de transport en plus que le plus rapide.` : ''}${cmp}`
-}
-
-/* ---------- Dates souples (± 2 jours) ---------- */
-function flexPrices(trip, hh) {
-  if (trip.legs.some((l) => l.booked) || trip.stops.some((s) => s.stay && s.stay.booked)) return null
-  return [-2, -1, 0, 1, 2].map((k) => {
-    const t = clone(trip)
-    t.estimate = true // comparaison d'estimations entre elles : ne pas y mêler de vrais prix
-    t.start = addDays(trip.start, k)
-    t.legs.forEach((l) => (l.date = null))
-    sync(t, hh, true)
-    return { k, start: t.start, price: totals(t).price }
-  })
 }
 
 /* ---------- Saisie naturelle ---------- */

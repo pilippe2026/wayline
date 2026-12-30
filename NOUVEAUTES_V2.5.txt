@@ -1,0 +1,26 @@
+WAYLINE V2.5 – LE BON PRIX, SÛR ET COMPLET
+Base : WAYLINE V2.4.
+
+1. CE PRIX EST-IL BON ?
+   Prix bas, habituel ou élevé pour chaque vol, avec la fourchette habituelle (Google Flights).
+2. ANNULER À TEMPS
+   La date limite d'annulation gratuite de Booking.com s'affiche et entre dans le calendrier,
+   avec un rappel deux jours avant.
+3. TRAINS PAS ENCORE EN VENTE
+   Wayline le dit au lieu d'échouer, et peut surveiller l'ouverture.
+4. FICHE DE L'OFFRE
+   Six points par offre : indiqué par le site, ou à vérifier.
+5. QUEL JOUR PARTIR ?
+   Les vrais prix des vols jour par jour, un mois avant et un mois après : une recherche par vol.
+   Les « dates souples » estimées ont disparu.
+6. PRIX COMPLET
+   Qui vend le billet, à quel prix, avec quels bagages et quelles règles d'échange. La compagnie
+   est conseillée quand elle ne coûte pas plus de 5 % de plus.
+7. UN SEUL BILLET
+   Arriver à Tokyo et repartir d'Osaka : le billet unique est comparé à deux allers simples et
+   choisi s'il coûte moins.
+8. SUIVRE UN PRIX
+   Vérifié une fois par semaine à l'ouverture de Wayline, même pour un hôtel réservé encore
+   annulable. Wayline doit être ouvert : il n'envoie pas de notification.
+9. RECHERCHES MIEUX PLACÉES
+   En Malin, tous les sites pour les postes chers, un seul pour les petits montants.

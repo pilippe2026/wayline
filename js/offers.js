@@ -16,7 +16,7 @@
 
 const SRK = { url: 'wayline.src.url', code: 'wayline.src.code', wide: 'wayline.src.wide', level: 'wayline.src.niveau', left: 'wayline.src.reste', used: 'wayline.src.usage', cap: 'wayline.src.part', ia: 'wayline.src.ia', sky: 'wayline.src.sky' }
 const month = () => todayIso().slice(0, 7)
-const LEVELS = { eco: ['Économe', '1 site par élément'], malin: ['Malin', '2 sites'], complet: ['Complet', 'tous les sites'] }
+const LEVELS = { eco: ['Économe', '1 site par élément'], malin: ['Malin', 'selon le montant'], complet: ['Complet', 'tous les sites'] }
 const SR = {
   get url() { const u = LS.get(SRK.url).trim().replace(/\/+$/, ''); return u && !/^https?:\/\//i.test(u) ? 'https://' + u : u },
   get code() { return LS.get(SRK.code).trim() },
@@ -88,10 +88,10 @@ async function srcGet(path, params) {
     return d
   }
 }
-async function srcCached(name, params, map, fresh) { // on garde le résultat trié (pas la réponse brute, trop lourde) pendant 24 h
+async function srcCached(name, params, map, fresh, max = 40) { // on garde le résultat trié (pas la réponse brute, trop lourde) pendant 24 h
   const k = 'src:' + hash(name + SR.url + JSON.stringify(params)), hit = !fresh && cacheGet(k, KEEP_MS)
   if (hit) return hit
-  const out = map(await srcGet('/offres', fresh ? Object.assign({ frais: 1 }, params) : params)).slice(0, 40)
+  const out = map(await srcGet('/offres', fresh ? Object.assign({ frais: 1 }, params) : params)).slice(0, max)
   if (out.length) cachePut(k, out)
   return out
 }
@@ -112,14 +112,20 @@ function paxFlight(hh) { // Google Flights : adulte dès 12 ans, bébé de moins
   const p = { adults: c.adults + teens }; if (kids) p.children = kids; if (lap) p.infants_on_lap = lap; if (seat) p.infants_in_seat = seat
   return p
 }
+// Ce que Google dit du prix (bas, habituel, élevé) ; rien quand il ne se prononce pas.
+function insOf(p) {
+  if (!p) return null
+  const r = p.typical_price_range || [], lo = money(r[0]), hi = money(r[1]), level = ['low', 'typical', 'high'].includes(p.price_level) ? p.price_level : null
+  return level || (lo && hi) ? { level, low: money(p.lowest_price), lo: lo || null, hi: hi || null } : null
+}
 function flightOffers(d) {
-  const url = (d.search_metadata || {}).google_flights_url || null
+  const url = (d.search_metadata || {}).google_flights_url || null, ins = insOf(d.price_insights)
   return [...(d.best_flights || []), ...(d.other_flights || [])].map((x) => {
     const f = x.flights || [], a = f[0], z = f[f.length - 1], price = money(x.price); if (!a || !z || !price) return null
     const A = a.departure_airport || {}, Z = z.arrival_airport || {}, lay = x.layovers || []
     return { mode: 'avion', operator: [...new Set(f.map((s) => s.airline).filter(Boolean))].join(' + '), name: f.map((s) => s.flight_number).filter(Boolean).join(' / '), dep: clockOf(A.time), arr: clockOf(Z.time),
       arrDayOffset: dayOf(A.time) && dayOf(Z.time) ? diffDays(dayOf(A.time), dayOf(Z.time)) : 0, durationMin: x.total_duration, changes: f.length - 1, conn: lay.length ? Math.min(...lay.map((l) => l.duration || 999)) : 0,
-      depStation: `${A.name || ''} (${A.id || ''})`, arrStation: `${Z.name || ''} (${Z.id || ''})`, price, url, source: 'Google Flights', token: x.departure_token || null }
+      depStation: `${A.name || ''} (${A.id || ''})`, arrStation: `${Z.name || ''} (${Z.id || ''})`, price, url, source: 'Google Flights', token: x.departure_token || null, book: x.booking_token || null, ins }
   }).filter(Boolean)
 }
 function omioOffers(d) {
@@ -138,7 +144,7 @@ function bookingOffers(d) {
   return (d.properties || []).map((x) => {
     const base = money(x.extracted_price != null ? x.extracted_price : x.price); if (x.sold_out || !x.name || !base) return null
     const tax = money(x.extracted_taxes_and_fees != null ? x.extracted_taxes_and_fees : x.taxes_and_fees) || 0
-    return { name: x.name, type: x.type || '', neighborhood: x.location || '', priceTotal: Math.round(base + tax), gps: gpsOf(x), cancellable: !!x.free_cancellation, score: x.rating || null, rating: x.rating ? `${String(x.rating).replace('.', ',')}/10${x.reviews ? ` (${x.reviews} avis)` : ''}` : '', url: x.link || null, source: 'Booking.com',
+    return { name: x.name, type: x.type || '', neighborhood: x.location || '', priceTotal: Math.round(base + tax), gps: gpsOf(x), cancellable: !!x.free_cancellation && !(Date.parse(x.free_cancellation_until) < Date.now()), cancelUntil: Date.parse(x.free_cancellation_until) ? x.free_cancellation_until : null, noPrepay: x.no_prepayment === true, meal: x.meal_plan || '', taxIn: true, score: x.rating || null, rating: x.rating ? `${String(x.rating).replace('.', ',')}/10${x.reviews ? ` (${x.reviews} avis)` : ''}` : '', url: x.link || null, source: 'Booking.com',
       note: [tax ? 'taxes comprises' : '', 'horaires d\'accueil à vérifier'].filter(Boolean).join(', ') }
   }).filter(Boolean)
 }
@@ -225,6 +231,8 @@ function legScore(o, hh) {
 function bestLegs(list, hh) {
   const s = mergeSame(list, (o) => [o.mode, o.dep, o.arr, o.changes, norm(o.operator).slice(0, 4), o.back ? o.back.dep : ''].join('|'), (o) => o.price).sort((a, b) => legScore(a, hh) - legScore(b, hh))
   if (!s.length) return []
+  const ins = (list.find((o) => o.ins) || {}).ins // l'avis de Google sur ce trajet vaut pour tous les vols, quel que soit le site
+  s.forEach((o, i) => { if (o.mode === 'avion' && ins) s[i] = Object.assign({}, o, { ins: Object.assign({}, ins, { p: o.price }) }) })
   const keep = new Set(s.slice(0, 5)); keep.add(s.reduce((a, b) => (b.price < a.price ? b : a)))
   for (const m of Object.keys(MODES)) s.filter((o) => o.mode === m).slice(0, 2).forEach((o) => keep.add(o)) // au moins deux choix par transport
   return s.filter((o) => keep.has(o))
@@ -281,8 +289,8 @@ const outboundOf = (t, j) => t.legs.findIndex((l, i) => i < j && l.opt && l.opt.
 const wantSky = (land) => SR.level === 'complet' || (SR.level === 'malin' && !land)
 // Combien de recherches coûtera ce qui reste à trouver (au plus : ce qui est déjà en mémoire ne coûte rien).
 function costOf(t) {
-  const p = pending(t), stay = { eco: 1, malin: 2, complet: 3 }[SR.level]
-  let n = p.stays.length * stay
+  const p = pending(t), stay = { eco: 1, malin: 2, complet: 3 }[SR.level], pair = openPair(t)
+  let n = p.stays.length * stay + (pair && pair.some((i) => p.legs.includes(i)) ? 2 : 0)
   p.legs.forEach((i) => { const l = t.legs[i], pl = legPlan(l); if (outboundOf(t, i) >= 0 || p.legs.some((k) => k < i && returnOf(t, k) === i)) { n++; return } n += returnOf(t, i) >= 0 ? 1 + (wantSky(false) ? 1 : 0) : (pl.omio ? 1 : 0) + (pl.flight ? 1 + (wantSky(pl.omio) ? 1 : 0) : 0) })
   return n
 }
@@ -296,7 +304,7 @@ async function findLeg(t, i, hh, fresh, only) {
     if (o.rt.back) return { iata, offers: [Object.assign({}, o.rt.back, { price: Math.max(1, o.rt.back.price - o.price), note: [`Aller-retour : ${euro(o.rt.back.price)} au total, à réserver ensemble`, o.rt.back.note].filter(Boolean).join(' · ') })], why: 'Retour compris dans le billet aller-retour choisi.' }
     const p = Object.assign(await flightParams(t.legs[out], hh, l.date), { departure_token: o.rt.token })
     const list = await srcCached('retour', p, flightOffers, fresh)
-    return { iata, offers: bestLegs(list, hh).map((x) => Object.assign({}, x, { token: null, price: Math.max(1, x.price - o.price), note: `Aller-retour : ${euro(x.price)} au total, à réserver ensemble` })), why: 'Prix de l\'aller-retour, partagé entre l\'aller et le retour.' }
+    return { iata, offers: bestLegs(list, hh).map((x) => Object.assign({}, x, { token: null, ins: null, price: Math.max(1, x.price - o.price), note: `Aller-retour : ${euro(x.price)} au total, à réserver ensemble` })), why: 'Prix de l\'aller-retour, partagé entre l\'aller et le retour.' }
   }
   const j = returnOf(t, i)
   if (j >= 0) {
@@ -305,7 +313,7 @@ async function findLeg(t, i, hh, fresh, only) {
     if (wantSky(false)) sites.push({ n: 'Skyscanner', run: () => skyFlights(l, hh, ret, fresh) })
     const { list, bad, why } = await compare(sites)
     if (!list.length && bad.length) throw bad[0].e
-    return { iata, offers: bestLegs(list, hh).map((x) => Object.assign({}, x, { price: x.price / 2, note: [`Aller-retour ${x.back ? '' : 'dès '}${euro(x.price)} au total, à réserver ensemble`, x.note].filter(Boolean).join(' · '), back: null, rt: { token: x.token, back: x.back || null, out: l.date, ret } })), why: why + ' Prix de l\'aller-retour, partagé entre l\'aller et le retour.' }
+    return { iata, offers: bestLegs(list, hh).map((x) => Object.assign({}, x, { price: x.price / 2, note: [`Aller-retour ${x.back ? '' : 'dès '}${euro(x.price)} au total, à réserver ensemble`, x.note].filter(Boolean).join(' · '), back: null, rt: { token: x.token, back: x.back || null, out: l.date, ret, low: x.price } })), why: why + ' Prix de l\'aller-retour, partagé entre l\'aller et le retour.' }
   }
   const plan = legPlan(l), jobs = []
   const google = { n: 'Google Flights', run: async () => srcCached('vol', await flightParams(l, hh), flightOffers, fresh) }
@@ -355,7 +363,7 @@ async function srcOne(tripId, kind, i, apply, fresh) {
     const tt = get(), it = kind === 'leg' ? tt.legs[i] : tt.stops[i]
     const n = res.offers.length ? (kind === 'leg' ? applyLeg(tt, i, res, apply, hh) : applyStay(tt, i, res, apply, hh)) : 0
     if (n) delete it.miss
-    else it.miss = { sig: before, why: kind === 'leg' ? 'aucune offre publiée pour ce jour' : 'aucun logement disponible à ces dates pour votre groupe' }
+    else it.miss = { sig: before, why: kind === 'leg' ? railNote(it) || 'aucune offre publiée pour ce jour' : 'aucun logement disponible à ces dates pour votre groupe' }
     SR.err = ''; save(); return n > 0
   } catch (e) {
     const tt = get(), it = tt && (kind === 'leg' ? tt.legs[i] : tt.stops[i])
@@ -373,8 +381,9 @@ async function srcTrip(tripId) {
     const t = get(), later = new Set(p.legs.map((i) => returnOf(t, i)).filter((j) => j >= 0 && p.legs.includes(j)))
     await pool(p.legs.filter((i) => !later.has(i)).map((i) => step(() => srcOne(tripId, 'leg', i, true))), 4)
     await pool([...later].map((i) => step(() => srcOne(tripId, 'leg', i, true))), 2)
+    if (!SR.err && get()) await multiTrip(tripId, p.legs) // arrivée et départ par deux villes lointaines : un seul billet est souvent moins cher
     // 2. Les logements, une fois les vraies heures d'arrivée connues (un vol de nuit décale la première nuit).
-    const tt = get(); if (tt && !SR.err) { sync(tt, hhOf(tt)); save(); await pool(pending(tt).stays.map((i) => step(() => srcOne(tripId, 'stay', i, true))), 4) }
+    const tt = get(); if (tt && !SR.err) { sync(tt, hhOf(tt)); save(); await staysAndExtras(tripId, p.legs, pending(tt).stays, step) }
   } finally { delete LV.busy[tripId] }
   const tt = get(), miss = tt ? pending(tt).n : 0
   srcState() // recherches restantes (appel gratuit)
@@ -392,18 +401,34 @@ async function srcMore(tripId, kind, i) {
 /* Revérifier le prix de l'offre retenue : une seule recherche, sur son propre site. */
 const siteOf = (x) => (x.source === 'Skyscanner' ? 'Skyscanner' : ['Omio', 'Google Flights', 'Booking.com', 'Airbnb'].includes(x.source) ? x.source : '')
 const canRecheck = (t, kind, i) => { const x = kind === 'leg' ? t.legs[i].opt : t.stops[i].stay; return srcReady() && !!siteOf(x) && !(kind === 'leg' && isRoundTicket(t, t.legs[i])) }
+// Prix d'aujourd'hui de la même offre, sur son propre site (une recherche) ; null si elle n'y est plus.
+async function priceNow(t, kind, i) {
+  const hh = hhOf(t), old = kind === 'leg' ? t.legs[i].opt : t.stops[i].stay
+  const res = kind === 'leg' ? await findLeg(t, i, hh, true, siteOf(old)) : await findStay(t, i, hh, true, siteOf(old))
+  const same = (o) => (kind === 'leg' ? o && o.mode === old.mode && o.dep === old.dep && o.arrMin === old.arrMin && o.arrOff === old.arrOff : o && norm(o.name) === norm(old.name))
+  const val = (o) => (kind === 'leg' ? o.price : o.total)
+  const gi = kind === 'leg' && (res.offers.find((o) => o.ins) || {}).ins
+  const now = res.offers.map((o, k) => (kind === 'leg' ? toLegOpt(o, k, t.legs[i]) : toStay(o, t.stops[i], hh))).filter(same).sort((a, b) => val(a) - val(b))[0] || null
+  if (now && gi) now.ins = Object.assign({}, gi, { p: now.price })
+  return now
+}
+const priceOfItem = (kind, x) => (kind === 'leg' ? x.base || x.price : x.total)
+// Nouveau prix posé sur l'offre retenue ; le détail (vendeur, bagages) valait pour l'ancien prix.
+function putPrice(t, kind, i, now) {
+  const cur = kind === 'leg' ? t.legs[i].opt : t.stops[i].stay, was = priceOfItem(kind, cur), d = priceOfItem(kind, now) - was, upd = { checked: new Date().toISOString(), before: d ? was : null, url: now.url || cur.url }
+  if (kind === 'leg') t.legs[i].opt = Object.assign({}, cur, upd, { price: now.price, base: null, det: null, book: now.book || cur.book, ins: now.ins || null })
+  else t.stops[i].stay = Object.assign({}, cur, upd, { total: now.total, priceNight: now.priceNight, cancellable: now.cancellable, cancelUntil: now.cancelUntil || null })
+  return d
+}
 async function recheck(tripId, kind, i) {
-  const t = S.trips.find((x) => x.id === tripId), hh = hhOf(t), old = kind === 'leg' ? t.legs[i].opt : t.stops[i].stay, busy = `${tripId}:${kind}:${i}`
+  const t = S.trips.find((x) => x.id === tripId), old = kind === 'leg' ? t.legs[i].opt : t.stops[i].stay, busy = `${tripId}:${kind}:${i}`
   if (LV.busy[busy]) return
   LV.busy[busy] = true; toast('Vérification du prix…')
   try {
-    const res = kind === 'leg' ? await findLeg(t, i, hh, true, siteOf(old)) : await findStay(t, i, hh, true, siteOf(old))
-    const same = (o) => (kind === 'leg' ? o && o.mode === old.mode && o.dep === old.dep && o.arrMin === old.arrMin && o.arrOff === old.arrOff : o && norm(o.name) === norm(old.name))
-    const list = res.offers.map((o, k) => (kind === 'leg' ? toLegOpt(o, k, t.legs[i]) : toStay(o, t.stops[i], hh))).filter(same), val = (o) => (kind === 'leg' ? o.price : o.total)
+    const now = await priceNow(t, kind, i)
     const tt = S.trips.find((x) => x.id === tripId), cur = tt && (kind === 'leg' ? tt.legs[i] && tt.legs[i].opt : tt.stops[i] && tt.stops[i].stay); if (!cur || cur.key !== old.key || cur.name !== old.name) return
-    if (!list.length) { toast('Cette offre n\'apparaît plus : choisissez-en une autre.'); openSheet(kind, { i }); return }
-    const now = list.sort((a, b) => val(a) - val(b))[0], d = val(now) - val(old), upd = { checked: new Date().toISOString(), before: d ? val(old) : null, url: now.url || old.url }
-    if (kind === 'leg') tt.legs[i].opt = Object.assign({}, cur, upd, { price: now.price }); else tt.stops[i].stay = Object.assign({}, cur, upd, { total: now.total, priceNight: now.priceNight })
+    if (!now) { toast('Cette offre n\'apparaît plus : choisissez-en une autre.'); openSheet(kind, { i }); return }
+    const d = putPrice(tt, kind, i, now)
     save(); render(); toast(d ? `Le prix a ${d < 0 ? 'baissé' : 'augmenté'} de ${euro(Math.abs(d))}.` : 'Prix inchangé.')
   } catch (e) { toast('Vérification impossible : ' + e.message + '.') } finally { delete LV.busy[busy]; srcState() }
 }
@@ -431,7 +456,8 @@ sync = function (trip, hh, reprice) {
   trip.legs.forEach((l) => { const m = l.opt && l.opt !== was.get(l) && !l.booked && MEM.get(legK(trip, l, hh)); if (m) { l.opt = m.opt; l.real = m.real; back = true } })
   if (back) r = syncBase(trip, hh, false)
   trip.stops.forEach((st) => { const m = st.stay && st.stay !== was.get(st) && !st.stay.booked && MEM.get(stayK(trip, st, hh)); if (m) { st.stay = Object.assign({}, m.stay); st.real = m.real } })
-  trip.legs.forEach((l, i) => { if (l.opt && l.opt.real && l.opt.rt && !l.booked && !trip.legs.some((x, j) => j > i && x.from === l.to && x.to === l.from && x.date === l.opt.rt.ret)) dropReal(l) })
+  trip.legs.forEach((l, i) => { if (l.opt && l.opt.real && l.opt.rt && !l.booked && !trip.legs.some((x, j) => j > i && x.from === l.to && x.to === l.from && x.date === l.opt.rt.ret) && !l.opt.rt.far) dropReal(l) })
+  keepPairs(trip)
   return r
 }
 // Raisons des éléments restés sans offre, tant qu'elles concernent encore le même jour et la même ville.
@@ -451,7 +477,7 @@ function srcSettingsHtml() {
     <p>État : <b>${on ? 'activées' : 'pas encore activées'}</b>${on && SR.left != null ? ` · ${SR.left} recherches restantes ce mois-ci` : ''}${on && SR.cap ? ` · votre part : ${SR.used}/${SR.cap}` : ''}.</p>
     <h3>Étendue de chaque recherche</h3>
     <div class="seg">${Object.entries(LEVELS).map(([k, [n, d]]) => `<button class="${SR.choice === k ? 'on' : ''}" data-act="src-level" data-v="${k}"><b>${n}</b><small>${d}</small></button>`).join('')}</div>
-    <p class="hint">${forced ? '<b>Moins de 40 recherches restantes : Wayline passe en « Économe » jusqu\'au mois prochain.</b> ' : ''}Chaque site interrogé compte pour une recherche. Pour 3 villes en Europe : environ 9 en Économe, 12 en Malin, une vingtaine en Complet. Une offre déjà trouvée est gardée 24 h.</p>
+    <p class="hint">${forced ? '<b>Moins de 40 recherches restantes : Wayline passe en « Économe » jusqu\'au mois prochain.</b> ' : ''}Chaque site interrogé compte pour une recherche. Pour 3 villes en Europe : environ 9 en Économe, 12 en Malin, une vingtaine en Complet. En Malin, Wayline compare tous les sites là où la dépense est forte et un seul pour un petit montant. Une offre déjà trouvée est gardée 24 h.</p>
     <label class="check"><input type="checkbox" id="src-auto" data-src="auto" ${LV.auto ? 'checked' : ''}> Chercher les vraies offres dès la création d'un voyage</label>
     ${on && !SR.cap ? '<button class="btn wide" data-act="invite">Inviter un testeur</button>' : ''}
     <details class="cl-how" data-keep="src" ${setup ? 'open' : ''}><summary>${on ? 'Connexion (relais)' : 'Mise en place (une seule fois, environ 5 minutes)'}</summary><ol class="hint">

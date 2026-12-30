@@ -472,3 +472,23 @@ button.pchip { border: 0; min-height: 34px; }
 .d-tot { font-weight: 800; white-space: nowrap; font-size: .9rem; }
 .cost { display: block; margin-top: 4px; }
 .d-day { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; } .d-day ul { margin: 6px 0 0; padding-left: 18px; font-size: .9rem; } .d-day a { color: var(--brand); font-weight: 700; }
+
+/* V2.5 : verdict, fiche de confiance, calendrier des prix, nouvelles */
+.verdict { border-radius: 12px; padding: 10px 12px; margin: 10px 0; background: var(--soft); font-size: .92rem; }
+.verdict.low { background: var(--ok-bg); color: var(--ok); } .verdict.high { background: var(--warn-bg); color: var(--warn); }
+.verdict small { color: inherit; }
+.proof { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.proof li { display: flex; gap: 8px; align-items: flex-start; font-size: .92rem; overflow-wrap: anywhere; }
+.proof li.ok .ic { color: var(--ok); } .proof li.todo .ic { color: var(--warn); }
+.proof small { display: block; color: var(--muted); }
+.proof-d { margin-top: 8px; }
+.sellers { display: grid; gap: 6px; margin: 12px 0; font-size: .92rem; }
+.sellers div { display: flex; gap: 8px; align-items: center; } .sellers div > span:first-child { flex: 1; }
+.cal-g { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-g i { text-align: center; font-style: normal; font-size: .78rem; color: var(--muted); }
+.cal-g .fx { min-height: 48px; padding: 4px 0; border-radius: 10px; justify-content: center; }
+.cal-g .fx small { font-size: .68rem; white-space: nowrap; } .cal-g .fx b { font-size: .78rem; white-space: nowrap; }
+.cal-g .fx.none { opacity: .45; border-style: dashed; }
+.cal-g .fx.cur.best { background: var(--ink); color: var(--paper); border-color: var(--ok); }
+.rail p { margin: 0 0 8px; } .rail .btn + p { margin-top: 14px; }
+.news { margin-bottom: 12px; }

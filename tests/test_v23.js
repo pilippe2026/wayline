@@ -85,7 +85,7 @@ globalThis.fetch = async (u, o) => {
     const settle = () => page.waitForFunction(() => !Object.keys(LV.busy).length, null, { timeout: 30000 })
     await page.evaluate(() => { R.view = 'home'; R.draft = 'Rome, Florence puis Venise, 10 jours en mai, départ Paris'; render() }); await page.click('[data-act="create"]')
     await page.waitForFunction(() => R.view === 'trip' && trip().stops.length === 3 && !Object.keys(LV.busy).length && trip().stops[2].stay.real, null, { timeout: 30000 })
-    const n = calls.length; check(n <= 12, `voyage de 3 villes : ${n} recherches (21 avant)`)
+    const ids = calls.filter((c) => /autocomplete/.test(c.engine)).length, n = calls.length - ids; check(n <= 12 && ids <= 1, `voyage de 3 villes : ${n} recherches (21 avant), plus ${ids} pour identifier une ville la première fois`)
     const st = () => page.evaluate(() => ({ p: pending(trip()).n, w: trip().stops.map((s) => s.nights).join() })), s0 = await st()
     check(s0.p === 0, 'toutes les offres trouvées'); await shot('voyage')
     calls = []; await page.evaluate(() => { const t = trip(); t.stops[1].nights++; commitTrip(t) }); await settle()
