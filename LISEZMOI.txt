@@ -1,4 +1,4 @@
-WAYLINE V2.4 (BÊTA) – Votre voyage multidestinations, sans conflit.
+WAYLINE V2.5 (BÊTA) – Votre voyage multidestinations, sans conflit.
 ===================================================================
 
 Wayline assemble logements et trajets d'un voyage en plusieurs étapes, vérifie que
@@ -14,6 +14,9 @@ par mois (compte SerpApi). À activer dans Réglages > « Vraies offres » : l'a
 la mise en place. Tant qu'un élément n'a pas été cherché, aucun montant n'est affiché.
 Trois niveaux de recherche (Économe, Malin, Complet) règlent le nombre de sites comparés et
 donc la dépense. Un voyage déjà cherché dans la journée est relu sans rien dépenser.
+Pour chaque vol, Wayline dit si le prix est bas, habituel ou élevé. « Voir les prix jour par
+jour » compare les départs (1 recherche par vol) et « Prix complet » donne vendeurs, bagages et
+échange (1 recherche). Un prix suivi est revérifié chaque semaine, à l'ouverture de l'app.
 Inviter un testeur : Réglages > Vraies offres > « Inviter un testeur » (un simple lien).
 Claude (lecture des demandes libres, conseils) est prêt mais éteint pendant la bêta : il
 s'allume dans Cloudflare avec les secrets ANTHROPIC_KEY et IA = claude (payant à l'usage).
@@ -47,4 +50,4 @@ Sans synchronisation : Réglages > Mes données > « Enregistrer une sauvegarde 
 puis sur l'autre appareil « Ouvrir une sauvegarde… ».
 
 NOUVEAUTÉS
-Voir NOUVEAUTES_V2.4.txt (et les fichiers NOUVEAUTES des versions précédentes).
+Voir NOUVEAUTES_V2.5.txt (et les fichiers NOUVEAUTES des versions précédentes).

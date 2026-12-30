@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '2.4'
+const VERSION = '2.5'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -229,7 +229,7 @@ function viewHome() {
       <button class="btn primary big wide" data-act="create" ${R.draft.trim() ? '' : 'disabled'}>${ICON.spark} Construire mon voyage</button>
       <div class="examples">${EXAMPLES.map((e) => `<button class="ex" data-act="example" data-v="${esc(e)}">${esc(e)}</button>`).join('')}</div>
     </section>
-    <section class="trips">
+    ${typeof newsHtml === 'function' ? newsHtml(null) : ''}<section class="trips">
       <h2>Mes voyages</h2>
       ${trips.length ? trips.map(tripCard).join('') : `<div class="empty-card"><p>Aucun voyage pour l'instant. Décrivez-en un ci-dessus, ou ouvrez l'exemple pour voir la frise et le moteur de cohérence en action.</p><button class="btn" data-act="demo">Ouvrir le voyage exemple (Italie en famille)</button></div>`}
     </section>
@@ -300,7 +300,7 @@ function viewTrip() {
       ${budgetHtml(t)}
     </div>
     <nav class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${R.tab === k}" class="${R.tab === k ? 'on' : ''}" data-act="tab" data-k="${k}">${l}${k === 'frise' && w !== 'ok' ? `<i class="dot ${w}"></i>` : ''}</button>`).join('')}</nav>
-    ${typeof liveBanner === 'function' ? liveBanner(t) : ''}
+    ${typeof newsHtml === 'function' ? newsHtml(t) : ''}${typeof liveBanner === 'function' ? liveBanner(t) : ''}
     <section class="t-body">${body}</section>
   </main>`
 }
@@ -319,7 +319,8 @@ function tabFrise(t, hh, iss) {
     <div class="frise-wrap">${friseHtml(t, hh, iss)}</div>
     <div class="legend"><span><i class="lg ok"></i>tout s'enchaîne</span><span><i class="lg warn"></i>attention</span><span><i class="lg bad"></i>conflit</span><span>${ICON.lock} réservé</span></div>
     ${typeof doorListHtml === 'function' ? doorListHtml(t) : ''}
-    ${flexHtml(t, hh)}
+    ${typeof railHtml === 'function' ? railHtml(t) : ''}
+    ${typeof calHtml === 'function' ? calHtml(t, hh) : ''}
     <div class="issues">${iss.length ? iss.map(issueHtml).join('') : ''}</div>
     <button class="btn wide" data-act="sheet" data-s="addstop">${ICON.plus} Ajouter une étape</button>`
 }
@@ -352,16 +353,6 @@ function friseHtml(t, hh, iss) {
     <div class="f-legs">${legs}</div>
     <div class="f-stays">${stays}</div>
   </div></div>`
-}
-function flexHtml(t, hh) {
-  const f = flexPrices(t, hh)
-  if (!f) return `<div class="flex muted">${ICON.lock} Dates souples indisponibles : une partie du voyage est déjà réservée.</div>`
-  const cur = f.find((x) => x.k === 0).price, best = f.reduce((a, b) => (b.price < a.price ? b : a))
-  const trend = (x) => { const r = x.price / cur; return r < 0.96 ? ['down', 'moins cher'] : r > 1.04 ? ['up', 'plus cher'] : ['eq', 'pareil'] }
-  return `<div class="flex"><div class="flex-h"><b>Dates souples ± 2 jours</b>${best.k !== 0 && best.price < cur * 0.96 ? `<small class="save">partir le ${fmtShort(best.start)} est souvent moins cher</small>` : '<small>vos dates sont parmi les moins chères</small>'}</div>
-    <div class="flex-row">${f.map((x) => `<button class="fx ${x.k === 0 ? 'cur' : ''} ${x === best && x.k !== 0 && best.price < cur * 0.96 ? 'best' : ''}" data-act="flex" data-k="${x.k}" ${x.k === 0 ? 'disabled' : ''}>
-      <small>${x.k === 0 ? 'vos dates' : (x.k > 0 ? '+' : '−') + Math.abs(x.k) + ' j'}</small><b>${fmtShort(x.start)}</b><span class="tr ${x.k === 0 ? '' : trend(x)[0]}">${x.k === 0 ? 'référence' : trend(x)[1]}</span></button>`).join('')}</div>
-    <p class="hint">Tendance selon le jour et la saison. Les vrais prix se vérifient après la recherche des offres.</p></div>`
 }
 function issueHtml(x) {
   const open = R.openWhy[x.key]
@@ -477,14 +468,15 @@ function tabCart(t, hh) {
       <div class="ci-b">
         <div class="ci-t"><b>${esc(x.title)}</b><span>${x.booked && !isReal(itemOf(x)) ? ICON.lock : priceTxt(itemOf(x), x.price)}</span></div>
         <small>${esc(x.sub)}</small>
-        <div class="tags">${typeof realTag === 'function' && !x.booked ? realTag(x.kind === 'stay' ? t.stops[x.i].stay : t.legs[x.i].opt) : ''}${isReal(itemOf(x)) ? (x.canc ? '<span class="tag ok">Annulable</span>' : '<span class="tag">Annulation à vérifier</span>') : ''}${x.hint ? `<span class="tag soft">${esc(x.hint)}</span>` : ''}</div>
+        <div class="tags">${typeof realTag === 'function' && !x.booked ? realTag(x.kind === 'stay' ? t.stops[x.i].stay : t.legs[x.i].opt) : ''}${isReal(itemOf(x)) ? `<span class="tag ${x.canc ? 'ok' : ''}">${esc(cancTxt(itemOf(x), true))}</span>${insTag(itemOf(x))}` : ''}${x.hint ? `<span class="tag soft">${esc(x.hint)}</span>` : ''}</div>
         <div class="ci-a">
-          <button class="btn sm ${x.booked ? '' : 'primary'}" data-act="book" data-kind="${x.kind}" data-i="${x.i}">${x.booked ? 'Annuler le marquage' : 'J\'ai réservé'}</button>
-          ${x.booked ? `<button class="btn sm" data-act="sheet" data-s="booked" data-kind="${x.kind}" data-i="${x.i}">${itemRef(t, x) ? 'N° ' + esc(itemRef(t, x)) : 'Ajouter le n° de réservation'}</button>` : isReal(itemOf(x)) && typeof canRecheck === 'function' && canRecheck(t, x.kind, x.i) ? `<button class="btn sm" data-act="recheck" data-kind="${x.kind}" data-i="${x.i}">Revérifier le prix</button>` : ''}
+          <button class="btn sm ${x.booked || oldPrice(itemOf(x)) ? '' : 'primary'}" data-act="book" data-kind="${x.kind}" data-i="${x.i}">${x.booked ? 'Annuler le marquage' : 'J\'ai réservé'}</button>
+          ${x.booked ? `<button class="btn sm" data-act="sheet" data-s="booked" data-kind="${x.kind}" data-i="${x.i}">${itemRef(t, x) ? 'N° ' + esc(itemRef(t, x)) : 'Ajouter le n° de réservation'}</button>` : isReal(itemOf(x)) && typeof canRecheck === 'function' && canRecheck(t, x.kind, x.i) ? `<button class="btn sm ${oldPrice(itemOf(x)) ? 'primary' : ''}" data-act="recheck" data-kind="${x.kind}" data-i="${x.i}">Revérifier le prix</button>` : ''}${detBtn(t, x.kind, x.i)}${followBtn(t, x.kind, x.i)}
         </div>
+        ${!x.booked && oldPrice(itemOf(x)) ? '<small class="cost">Prix relevé il y a plus de 48 heures : revérifiez avant de réserver.</small>' : ''}${proofHtml(t, x.kind, x.i, true)}
         <div class="ci-a">${offerBtnsShort(x.offers)}</div>
       </div></li>`).join('')}</ol>
-    <div class="legal">${ICON.info}<p>Wayline vous <b>redirige</b> vers les sites : chaque prestation est vendue séparément par le partenaire, ce n'est pas un forfait touristique. Marquez « J'ai réservé » une fois la réservation faite : l'élément est verrouillé sur la frise et le moteur vérifie que le reste suit. « Revérifier le prix » ne consomme qu'une recherche.</p></div>`
+    <div class="legal">${ICON.info}<p>Wayline vous <b>redirige</b> vers les sites : chaque prestation est vendue séparément par le partenaire, ce n'est pas un forfait touristique. Marquez « J'ai réservé » une fois la réservation faite : l'élément est verrouillé sur la frise et le moteur vérifie que le reste suit. « Revérifier le prix » et « Prix complet » consomment chacun une recherche.</p></div>`
 }
 
 const itemAt = (t, kind, i) => (kind === 'leg' ? t.legs[i] : t.stops[i].stay)
@@ -584,8 +576,9 @@ function viewSheet() {
     body = `<p><b>${esc(s.real ? s.kind || 'Logement' : TIERS[s.tier].long)}</b>${s.q && s.q !== s.kind ? ' · ' + (s.real ? '' : 'quartier ') + esc(s.q) : ''}, ${esc(CITIES[st.city].n)}</p>
       <div class="facts"><div><small>Arrivée</small><b>${fmtDay(s.from)}</b><small>${stayHours(s)}</small></div><div><small>Départ</small><b>${fmtDay(addDays(s.from, s.nights))}</b><small>${stayOut(s)}</small></div><div><small>Prix</small><b>${isReal(s) ? euro(s.total) : 'À chercher'}</b><small>${isReal(s) ? euro(s.priceNight) + '/nuit' : 'via les liens ci-dessous'}${s.units > 1 ? ' · ' + s.units + ' unités' : ''}</small></div></div>
       <div class="row-btns">${offerBtns(offers(t, hh, 'stay', sh.i), '')}</div>
+      ${proofHtml(t, 'stay', sh.i)}<div class="row-btns">${followBtn(t, 'stay', sh.i)}</div>
       ${typeof liveStayHtml === 'function' ? liveStayHtml(t, sh.i) : ''}
-      <p class="hint">${s.real ? esc([s.kind, s.rating, s.note].filter(Boolean).join(' · ')) : esc(TIERS[s.tier].perks)} · ${s.real ? (s.cancellable ? 'annulation gratuite (date limite à vérifier sur le site)' : 'annulation à vérifier sur le site') : s.cancellable ? 'annulation gratuite jusqu\'à 48 h avant' : 'non annulable'}.</p>
+      <p class="hint">${s.real ? esc([s.kind, s.rating, s.note].filter(Boolean).join(' · ')) : esc(TIERS[s.tier].perks)} · ${s.real ? esc(cancTxt(s)) : s.cancellable ? 'annulation gratuite jusqu\'à 48 h avant' : 'non annulable'}.</p>
       <div class="row-btns"><button class="btn ${s.booked ? '' : 'primary'}" data-act="book" data-kind="stay" data-i="${sh.i}">${s.booked ? ICON.lock + ' Réservé (annuler le marquage)' : 'J\'ai réservé ce logement'}</button><button class="btn" data-act="sheet" data-s="stop" data-i="${sh.i}">Changer de formule</button></div>`
   } else if (sh.s === 'leg') {
     const l = t.legs[sh.i], o = l.opt, exp = legExpectedDate(t, sh.i)
@@ -593,6 +586,7 @@ function viewSheet() {
     const opts = legOptions(l.from, l.to, exp, hh).sort((a, b) => a.dep - b.dep), refP = Math.min(...opts.map((x) => x.price))
     body = `<p class="hint">${fmtDayLong(exp)} · ${l.booked ? ICON.lock + ' billet réservé, ' + (o.cancellable ? 'échangeable' : o.real ? 'conditions d\'échange à vérifier' : 'non échangeable') : 'choisissez votre départ'}</p>
       ${typeof doorHtml === 'function' ? doorHtml(t, sh.i) : ''}
+      ${railNote(l) ? `<p class="hint">${esc(railNote(l))}.</p>` : ''}${proofHtml(t, 'leg', sh.i)}<div class="row-btns">${detBtn(t, 'leg', sh.i)}${followBtn(t, 'leg', sh.i)}</div>
       ${typeof liveLegHtml === 'function' ? liveLegHtml(t, sh.i) : ''}
       <details class="est" ${o && !o.real ? 'open' : ''}><summary>Horaires types (en attendant les vraies offres)</summary>
       <div class="opts">${opts.map((x) => `<button class="opt ${o && x.key === o.key ? 'on' : ''} ${S.prefs.modes[x.mode] ? '' : 'off'}" data-act="pick-leg" data-i="${sh.i}" data-key="${x.key}" ${l.booked ? 'disabled' : ''}>
@@ -608,7 +602,7 @@ function viewSheet() {
     body = `<p>Réservé ! Notez ici ce qui servira le jour J. Tout est facultatif et reste dans vos données.</p>
       <label class="field"><span>Numéro de réservation</span><input id="bk-ref" value="${esc(it.ref || '')}" maxlength="40" autocomplete="off" autocapitalize="characters"></label>
       <label class="field"><span>Prix payé (€, pour tout le foyer)</span><input id="bk-paid" inputmode="decimal" value="${it.paid || ''}" placeholder="${isReal(stay ? it : it.opt) ? Math.round(stay ? it.total : it.opt.price) : ''}"></label>
-      ${stay ? `<label class="field"><span>Adresse exacte</span><input id="bk-addr" value="${esc(it.addr || '')}" maxlength="160" autocomplete="off"></label>` : ''}
+      ${stay ? `<label class="field"><span>Adresse exacte</span><input id="bk-addr" value="${esc(it.addr || '')}" maxlength="160" autocomplete="off"></label><label class="field"><span>Annulation gratuite jusqu'au (selon votre confirmation)</span><input id="bk-canc" type="date" value="${cancDay(it)}"></label>` : ''}
       <button class="btn primary big wide" data-act="bk-save">Enregistrer</button>`
   } else if (sh.s === 'invite' || sh.s === 'invited') {
     title = sh.s === 'invite' ? 'Inviter un testeur' : 'Activer les vraies offres'
@@ -778,7 +772,7 @@ const ACTIONS = {
   'bk-save': () => {
     const t = trip(), it = itemAt(t, R.sheet.kind, R.sheet.i), v = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : '' }
     it.ref = v('bk-ref'); it.paid = Math.round(num(v('bk-paid').replace(/[\s\u00a0\u202f]/g, '')) || 0) || null
-    if (R.sheet.kind === 'stay') it.addr = v('bk-addr')
+    if (R.sheet.kind === 'stay') { it.addr = v('bk-addr'); const c = v('bk-canc'); if (c !== cancDay(it)) { it.cancelUntil = c ? new Date(c + 'T23:59:00').toISOString() : null; it.cancellable = !!c } }
     R.sheet = null; save(); render(); toast('Noté. À retrouver dans « Jour J ».')
   },
   day: (el) => { R.dayIdx = Number(el.dataset.k); render() },
@@ -1054,8 +1048,8 @@ const unb64u = (s) => { const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/')
 async function zip(u8, how) { const s = new Blob([u8]).stream().pipeThrough(how === 'in' ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw')); return new Uint8Array(await new Response(s).arrayBuffer()) }
 function sharePayload(t) {
   const hh = hhOf(t), tr = clone(t)
-  tr.legs.forEach((l) => { delete l.real; delete l.tr; delete l.miss; delete l.ref; delete l.paid; if (l.opt && l.opt.rt) l.opt = Object.assign({}, l.opt, { rt: Object.assign({}, l.opt.rt, { token: null }) }) }); tr.stops.forEach((s) => { delete s.real; delete s.miss; if (s.stay) { delete s.stay.ref; delete s.stay.paid } })
-  delete tr.demo; delete tr.ignored
+  tr.legs.forEach((l) => { delete l.real; delete l.tr; delete l.miss; delete l.ref; delete l.paid; if (l.opt && l.opt.rt) l.opt = Object.assign({}, l.opt, { rt: Object.assign({}, l.opt.rt, { token: null }) }); if (l.opt) { l.opt = Object.assign({}, l.opt); delete l.opt.book; delete l.opt.det } }); tr.stops.forEach((s) => { delete s.real; delete s.miss; if (s.stay) { delete s.stay.ref; delete s.stay.paid } })
+  delete tr.demo; delete tr.ignored; delete tr.follow; delete tr.news
   const cities = {}; [tr.origin, ...tr.stops.map((s) => s.city)].forEach((k) => { if (S.custom && S.custom[k]) cities[k] = S.custom[k] })
   return { app: 'wayline', v: 1, trip: tr, hh: { name: hh.name, adults: hh.adults, children: hh.children }, cities }
 }

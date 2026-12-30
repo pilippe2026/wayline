@@ -289,7 +289,7 @@ function toLegOpt(o, k, l) {
     mode, slot: 'r' + k, key: 'real-' + k + '-' + (o.name || o.operator || mode).replace(/\W+/g, ''), dep, dur, arr, arrOff: Math.floor(arr / 1440), arrMin: ((arr % 1440) + 1440) % 1440,
     door: dur + (mode === 'avion' ? 160 : mode === 'voiture' ? 0 : 40), changes, conn: changes ? num(o.conn) || 45 : 0, price: Math.round(num(o.price) || 0),
     label: [o.operator, o.name].filter(Boolean).join(' · ') || MODES[mode].label, depSt: o.depStation || A.n, arrSt: o.arrStation || B.n,
-    cancellable: !!o.cancellable, real: true, url: safeUrl(o.url), source: String(o.source || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !num(o.price), rt: o.rt || null, agent: o.agent || '',
+    cancellable: !!o.cancellable, real: true, url: safeUrl(o.url), source: String(o.source || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !num(o.price), rt: o.rt || null, agent: o.agent || '', ins: o.ins || null, book: o.book || null, pair: o.pair || null,
   }
 }
 function toStay(o, st, hh) {
@@ -299,7 +299,7 @@ function toStay(o, st, hh) {
     name: String(o.name), q: String(o.neighborhood || o.type || ''), kind: String(o.type || ''), units: Math.max(1, Math.round(num(o.rooms) || 1)),
     priceNight: Math.round(num(o.pricePerNight) || total / Math.max(1, s.nights)), total: Math.round(total),
     checkin: hm(o.checkin) != null ? fmtTime(hm(o.checkin)) : s.checkin, until: hm(o.checkinUntil) != null ? fmtTime(hm(o.checkinUntil)) : s.until,
-    checkout: hm(o.checkout) != null ? fmtTime(hm(o.checkout)) : s.checkout, inKnown: hm(o.checkin) != null, untilKnown: hm(o.checkinUntil) != null, outKnown: hm(o.checkout) != null, ref: '', paid: null, addr: '', cancellable: !!o.cancellable, booked: false,
+    checkout: hm(o.checkout) != null ? fmtTime(hm(o.checkout)) : s.checkout, inKnown: hm(o.checkin) != null, untilKnown: hm(o.checkinUntil) != null, outKnown: hm(o.checkout) != null, ref: '', paid: null, addr: '', cancellable: !!o.cancellable, cancelUntil: o.cancelUntil || null, noPrepay: !!o.noPrepay, meal: String(o.meal || ''), taxIn: !!o.taxIn, agent: o.agent || '', booked: false,
     gps: o.gps || null, real: true, url: safeUrl(o.url), source: String(o.source || ''), rating: String(o.rating || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !total,
   })
 }
@@ -425,7 +425,7 @@ function liveLegHtml(t, i) {
   const head = `<h3>Vraies offres ${realTag(l.opt)}</h3>`
   if (!r) return `${head}<button class="btn primary wide" data-act="live-leg" data-i="${i}" ${l.booked ? 'disabled' : ''}>${ICON.spark} Chercher les vrais horaires et prix</button>`
   return `${head}${r.why ? `<p class="hint">${esc(r.why)}</p>` : ''}<div class="opts">${r.opts.map((x, n) => `<button class="opt ${l.opt && l.opt.key === x.key ? 'on' : ''} ${S.prefs.modes[x.mode] ? '' : 'off'}" data-act="live-pick-leg" data-i="${i}" data-n="${n}" ${l.booked ? 'disabled' : ''}>
-      <div class="om">${modeIcon(x.mode)}</div><div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''}` : ' · direct'}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}${x.source ? ' · ' + esc(x.source) : ''}${x.note ? ' · ' + esc(x.note) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}</span></div>
+      <div class="om">${modeIcon(x.mode)}</div><div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''}` : ' · direct'}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}${x.source ? ' · ' + esc(x.source) : ''}${x.note ? ' · ' + esc(x.note) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}${insTag(x)}</span></div>
       <span>${x.noPrice ? 'prix ?' : euro(x.price)}</span></button>`).join('')}</div>
     <p class="hint">Trouvé le ${new Date(r.at).toLocaleString('fr-FR')}. Les prix bougent : confirmez sur le site avant de payer. <button class="link sm" data-act="live-leg" data-i="${i}">Relancer</button></p>${moreHtml('leg', t, i)}`
 }
@@ -436,7 +436,7 @@ function liveStayHtml(t, i) {
   const head = `<h3>Vrais logements ${realTag(st.stay)}</h3>`
   if (!r) return `${head}<button class="btn primary wide" data-act="live-stay" data-i="${i}" ${st.stay && st.stay.booked ? 'disabled' : ''}>${ICON.spark} Chercher les logements disponibles</button>`
   return `${head}${r.why ? `<p class="hint">${esc(r.why)}</p>` : ''}<div class="opts">${r.opts.map((x, n) => `<button class="opt ${st.stay && st.stay.real && st.stay.name === x.name ? 'on' : ''}" data-act="live-pick-stay" data-i="${i}" data-n="${n}" ${st.stay && st.stay.booked ? 'disabled' : ''}>
-      <div><b>${esc(x.name)}</b><small>${esc([x.kind, x.q, x.rating].filter(Boolean).join(' · '))} · ${x.cancellable ? 'annulable' : 'annulation à vérifier'}</small><small class="st">${esc(x.source || '')}${x.note ? ' · ' + esc(x.note) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}</span></div>
+      <div><b>${esc(x.name)}</b><small>${esc([x.kind, x.q, x.rating].filter(Boolean).join(' · '))} · ${esc(cancTxt(x))}</small><small class="st">${esc(x.source || '')}${x.note ? ' · ' + esc(x.note) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}</span></div>
       <span>${x.noPrice ? 'prix ?' : euro(x.total)}</span></button>`).join('')}</div>
     <p class="hint">Trouvé le ${new Date(r.at).toLocaleString('fr-FR')}. Disponibilités et prix à confirmer sur le site. <button class="link sm" data-act="live-stay" data-i="${i}">Relancer</button></p>${moreHtml('stay', t, i)}`
 }
@@ -492,6 +492,7 @@ Object.assign(ACTIONS, {
   'live-stay': (el) => srcReady() ? srcSingle(R.tripId, 'stay', Number(el.dataset.i)) : serial(() => { LV.fresh = true; return searchStay(R.tripId, Number(el.dataset.i), false) }),
   'live-pick-leg': (el) => { const t = trip(), l = t.legs[Number(el.dataset.i)], o = l.real && l.real.opts[Number(el.dataset.n)]; if (!o) return
     // Autre aller d'un aller-retour : le retour (et son prix) dépend de lui, on le recherche à nouveau.
+    if (pickPair(t, Number(el.dataset.i), o)) { commitTrip(t); return toast('Billet unique choisi pour l\'aller et le retour.') }
     const j = o.rt && (!l.opt || l.opt.key !== o.key) ? returnOf(t, Number(el.dataset.i)) : -1
     l.opt = o; if (j >= 0) dropReal(t.legs[j]); commitTrip(t)
     if (j >= 0) { toast('Aller choisi. Recherche des retours possibles…'); srcOne(t.id, 'leg', j, true) } else toast('Offre réelle choisie.') },

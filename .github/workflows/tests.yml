@@ -39,3 +39,5 @@ jobs:
         run: node tests/test_v23.js
       - name: Foyers multiples, départ de partout, porte à porte
         run: node tests/test_v24.js
+      - name: Bon prix, sûr et complet (verdict, calendrier, vendeurs, billet unique, suivi)
+        run: node tests/test_v25.js

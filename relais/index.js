@@ -1,5 +1,5 @@
 /* =====================================================================
-   WAYLINE – LE RELAIS DES VRAIES OFFRES (V2.4)
+   WAYLINE – LE RELAIS DES VRAIES OFFRES (V2.5)
    À quoi ça sert : la source des prix (SerpApi) refuse les appels venant directement d'une page web,
    et sa clé ne doit jamais se trouver dans l'application. Ce petit serveur gratuit (Cloudflare Workers)
    garde la clé et transmet les recherches de Wayline, rien d'autre. Il n'enregistre rien.
@@ -17,7 +17,7 @@
    Routes : GET /etat ; GET /offres?engine=… ; GET /omio-ids?de=paris&vers=lyon ; POST /ia {tache, donnees} ;
             POST /gemini/models/<modèle>:generateContent ; POST /anthropic/v1/messages
    ===================================================================== */
-const ENGINES = new Set(['google_flights', 'google_flights_autocomplete', 'omio', 'booking', 'google_hotels',
+const ENGINES = new Set(['google_flights', 'google_flights_calendar', 'google_flights_autocomplete', 'omio', 'booking', 'google_hotels',
   'skyscanner_autocomplete', 'skyscanner_flights', 'skyscanner_hotels', 'airbnb', 'google_maps_directions', 'vrbo', 'expedia_flights', 'expedia_hotels'])
 const REFUSED = new Set(['api_key', 'async', 'output', 'zero_trace'])
 const HOME = 'https://pilippe2026.github.io'
@@ -42,12 +42,12 @@ export default {
     const url = new URL(req.url), path = url.pathname.replace(/\/+$/, ''), key = String(env.SERPAPI_KEY || '').trim()
     try {
       if (req.method === 'GET') {
-        if (path === '/etat') return json(200, { relais: 5, offres: !!key, gemini: !!env.GEMINI_KEY, claude: !!env.ANTHROPIC_KEY, ia: iaOn(env), ...(key ? await account(key) : {}) })
+        if (path === '/etat') return json(200, { relais: 6, offres: !!key, gemini: !!env.GEMINI_KEY, claude: !!env.ANTHROPIC_KEY, ia: iaOn(env), ...(key ? await account(key) : {}) })
         if (path === '/omio-ids') return json(200, { ids: await omioIds(url.searchParams.get('de'), url.searchParams.get('vers')) })
         if (path !== '/offres') return err(404, 'route', 'Route inconnue')
         if (!key) return err(500, 'config', 'SERPAPI_KEY manque dans les secrets du relais')
         const q = new URLSearchParams()
-        for (const [k, v] of url.searchParams) if (/^[a-z_]{1,40}$/.test(k) && !REFUSED.has(k)) q.set(k, v.slice(0, 2000))
+        for (const [k, v] of url.searchParams) if (/^[a-z_]{1,40}$/.test(k) && !REFUSED.has(k)) q.set(k, v.slice(0, 6000))
         if (!ENGINES.has(q.get('engine'))) return err(400, 'moteur', 'Source inconnue')
         const again = q.has('frais'); q.delete('frais'); q.sort() // « frais » : prix revérifié, on ne lit pas la mémoire
         const store = memory(), k = new Request('https://memoire.wayline/' + encodeURIComponent(q.toString()).replace(/%/g, '_'))
