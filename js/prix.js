@@ -70,10 +70,10 @@ function mateOf(t, i) { // l'autre moitié d'un billet aller-retour ou multidest
 }
 function proofLines(t, kind, i) {
   const x = itemOfKind(t, kind, i), L = [], add = (n, ok, s) => L.push({ n, ok, s }), at = new Date(x.checked).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-  const seller = x.agent || (['Google Flights', 'Google Hotels'].includes(x.source) ? '' : x.source)
+  const seller = x.agent || (/^Google (Flights|Hotels)/.test(x.source) ? '' : x.source)
   if (kind === 'leg') {
     const m = mateOf(t, i), whole = m >= 0 ? x.price + t.legs[m].opt.price : x.price, d = x.det
-    add('Prix total', true, `${euro(whole)} pour tout le groupe${m >= 0 ? ', aller et retour' : ''}${x.mode === 'avion' ? ', hors options' : ''}`)
+    add('Prix total', true, `${euro(whole)} pour tout le groupe${m >= 0 ? ', aller et retour' : ''}${x.mode === 'avion' ? `${x.feed ? ', train compris' : ''}${x.gap ? ', ' + x.gap + ' non compris' : ''}, hors options` : ''}`)
     add('Relevé', !isOld(x), at)
     add('Vendeur', !!seller, seller || 'pas indiqué par Google Flights')
     add('Bagages', !!(d && d.bags.length), d && d.bags.length ? d.bags.join(' ; ') : x.mode === 'avion' ? 'souvent en supplément, à vérifier' : 'à vérifier')
@@ -116,7 +116,7 @@ async function calLoad(tripId) {
   CAL[tripId] = { sig, busy: true }; render()
   try {
     const maps = await Promise.all(groups.map(async (g) => {
-      const l = t.legs[g.i], real = l.opt.real, a = real ? airportCode(l.opt.depSt, l.from) : (await airportsFor(l.from)).slice(0, 3), b = real ? airportCode(l.opt.arrSt, l.to) : (await airportsFor(l.to)).slice(0, 3)
+      const l = t.legs[g.i], a = await flyCode(l, 'a'), b = await flyCode(l, 'b')
       const s = addDays(l.date, -30), e = addDays(l.date, 30), min = addDays(todayIso(), 1), max = addDays(todayIso(), 330 - g.rt), start = s < min ? min : s, end = e > max ? max : e
       if (start > end) throw new SrcError('dates trop lointaines : les prix sortent environ 11 mois à l\'avance')
       const list = await srcCached('cal', Object.assign({ engine: 'google_flights_calendar', departure_id: a, arrival_id: b, date_range_start: start, date_range_end: end, type: g.rt ? 1 : 2, currency: 'EUR', hl: 'fr', gl: 'fr' }, g.rt ? { round_trip_days: g.rt } : {}, paxFlight(hh)), (d) => (d.prices || []).map((x) => [x.outbound_date, money(x.price)]).filter((x) => x[0] && x[1]), false, 70)
@@ -145,7 +145,7 @@ function calHtml(t, hh) {
       const span = diffDays(days[0].start, days[days.length - 1].start) + 1
       const cells = Array.from({ length: span }, (_, n0) => { const iso = addDays(days[0].start, n0), d = by.get(iso); return d ? `<button class="fx ${d.k === 0 ? 'cur' : ''} ${d.sum <= min * 1.05 ? 'best' : ''}" data-act="flex" data-k="${d.k}" ${d.k === 0 ? 'disabled' : ''} aria-label="Partir le ${fmtDay(iso)}, ${euro(d.sum)}"><small>${fmtShort(iso)}</small><b>${d.sum < 1000 ? euro(d.sum) : Math.round(d.sum).toLocaleString('fr-FR')}</b></button>` : `<span class="fx none"><small>${fmtShort(iso)}</small></span>` }).join('')
       // Prix du calendrier très différent des vols déjà trouvés le même jour : on le dit au lieu de laisser croire à une économie.
-      const known = groups.reduce((a, g) => { const l = t.legs[g.i], r = l.real && l.real.date === l.date ? l.real.opts.filter((o) => o.mode === 'avion' && !(o.rt && o.rt.far) && !o.pair).map((o) => (o.rt ? o.rt.low : o.base || o.price)) : []; return a == null || !r.length ? null : a + Math.min(...r) }, 0)
+      const known = groups.reduce((a, g) => { const l = t.legs[g.i], r = l.real && l.real.date === l.date ? l.real.opts.filter((o) => o.mode === 'avion' && !(o.rt && o.rt.far) && !o.pair).map((o) => (o.rt ? o.rt.low : ticketOnly(o))) : []; return a == null || !r.length ? null : a + Math.min(...r) }, 0)
       const odd = known && cur && (cur.sum < known * 0.65 || cur.sum > known * 1.5)
       return head(cur && min < cur.sum * 0.97 ? `<small class="save">${euro(cur.sum - min)} de moins en partant le ${fmtShort(best.start)}</small>` : cur ? '<small>vos dates sont parmi les moins chères</small>' : '') + `
         <div class="cal-g"><i>L</i><i>M</i><i>M</i><i>J</i><i>V</i><i>S</i><i>D</i>${'<span></span>'.repeat(first)}${cells}</div>
@@ -159,7 +159,7 @@ function calHtml(t, hh) {
 
 /* ---------- 6. Prix complet d'un vol : vendeurs, bagages, échange ---------- */
 function ticketOf(t, i) { // où se trouve le jeton de réservation du billet, et comment le redemander
-  const l = t.legs[i], o = l && l.opt; if (!o || !isReal(o) || o.mode !== 'avion' || o.source !== 'Google Flights') return null
+  const l = t.legs[i], o = l && l.opt; if (!o || !isReal(o) || o.mode !== 'avion' || !/^Google Flights( \+|$)/.test(o.source)) return null
   const m = mateOf(t, i)
   if (m < 0) return o.rt || !o.book ? null : { a: i, b: -1, book: o.book }
   const a = o.rt ? i : m, b = o.rt ? m : i, x = t.legs[b].opt; return x.book ? { a, b, book: x.book, far: !!t.legs[a].opt.rt.far } : null
@@ -190,10 +190,10 @@ async function fullPrice(tripId, i) {
     const tt = S.trips.find((x) => x.id === tripId); if (!tt || keys.some(([n, key]) => !tt.legs[n] || !tt.legs[n].opt || tt.legs[n].opt.key !== key)) return
     const top = list[0], det = { at: new Date().toISOString(), sellers: list.slice(0, 5).map(({ n, air, price, sep }) => ({ n, air, price, sep })), ext: [top.title, ...top.ext].filter(Boolean).slice(0, 6), bags: top.bags.slice(0, 6), sep: top.sep }
     if (!top.ext.length) det.ext = []
-    const was = keys.reduce((a, [n]) => a + tt.legs[n].opt.price, 0), last = keys[keys.length - 1][0]
+    const was = keys.reduce((a, [n]) => a + ticketOnly(tt.legs[n].opt), 0), last = keys[keys.length - 1][0]
     keys.forEach(([n]) => { const o = tt.legs[n].opt; tt.legs[n].opt = Object.assign({}, o, { det, agent: top.n, trust: top.air ? 'officiel' : trustOf('', top.n), checked: det.at }) })
-    const o = tt.legs[last].opt, first = keys.length > 1 ? tt.legs[keys[0][0]].opt.price : 0
-    o.base = o.base || o.price; o.price = Math.max(1, top.price - first)
+    const o = tt.legs[last].opt, first = keys.length > 1 ? ticketOnly(tt.legs[keys[0][0]].opt) : 0
+    o.base = o.base || o.price; o.price = Math.max(1, top.price - first) + (o.feed || 0)
     save(); const d = Math.round(top.price - was); toast(`${top.n} : ${euro(top.price)}${d ? ` (${signedEuro(d)} par rapport au prix affiché)` : ''}.`)
   } catch (e) { toast('Détail indisponible : ' + e.message + '.') } finally { delete LV.busy[busy]; srcState(); refresh() }
 }
@@ -209,7 +209,7 @@ function openPair(t) {
   return null
 }
 async function multiParams(t, i, j, hh) {
-  const seg = async (l) => ({ departure_id: await airportsFor(l.from), arrival_id: await airportsFor(l.to), date: l.date })
+  const seg = async (l) => ({ departure_id: await flyIds(l.from, l.to), arrival_id: await flyIds(l.to, l.from), date: l.date })
   return Object.assign({ engine: 'google_flights', type: 3, multi_city_json: JSON.stringify([await seg(t.legs[i]), await seg(t.legs[j])]), currency: 'EUR', hl: 'fr', gl: 'fr' }, paxFlight(hh))
 }
 async function multiTrip(tripId, legs) {
@@ -218,16 +218,16 @@ async function multiTrip(tripId, legs) {
   const sum = isReal(A.opt) && isReal(B.opt) ? A.opt.price + B.opt.price : Infinity
   const say = (l, s) => { if (l.real && !l.real.why.includes(s)) l.real.why += ' ' + s }
   try {
-    const p = await multiParams(t, i, j, hh), outs = bestLegs((await srcCached('multi', p, flightOffers)).filter((o) => o.token), hh), out = outs.find((o) => o.price < sum * 0.97)
+    const p = await multiParams(t, i, j, hh), outs = bestLegs((await feedFlights(A, hh, (await srcCached('multi', p, flightOffers)).filter((o) => o.token))).list, hh), out = outs.find((o) => o.price < sum * 0.97)
     if (!outs.length) return
     if (!out) { const m = `Billet unique avec le retour vérifié : dès ${euro(Math.min(...outs.map((o) => o.price)))}, pas plus avantageux.`; say(A, m); say(B, m); save(); return }
-    const back = bestLegs(await srcCached('multi2', Object.assign({}, p, { departure_token: out.token }), flightOffers), hh).find((o) => o.price < sum * 0.97)
+    const backs = (await feedFlights(B, hh, await srcCached('multi2', Object.assign({}, p, { departure_token: out.token }), flightOffers))).list, back = bestLegs(backs, hh).find((o) => o.price + (out.feed || 0) < sum * 0.97 && !(o.gap && !B.opt.gap))
     const tt = S.trips.find((x) => x.id === tripId), a = tt && tt.legs[i], b = tt && tt.legs[j]
     if (!back || !a || !b || a.booked || b.booked || paxSig(hhOf(tt)) !== pax || [a, b].map((l) => [l.from, l.to, l.date].join()).join('|') !== sig) return
-    const id = hash(sig + out.dep + back.dep + back.price), note = `Billet unique aller et retour : ${euro(back.price)} au total, à réserver ensemble`
-    const oa = toLegOpt(Object.assign({}, out, { price: back.price / 2, note, rt: { id, far: b.from, token: null, out: a.date, ret: b.date, low: out.price } }), 'm', a)
-    const ob = toLegOpt(Object.assign({}, back, { price: back.price - Math.round(back.price / 2), ins: null, note, pair: { id } }), 'm', b); if (!oa || !ob) return
-    const why = sum < Infinity ? `Billet unique choisi : ${euro(sum - back.price)} de moins que deux allers simples (${euro(sum)}).` : 'Billet unique pour arriver dans une ville et repartir d\'une autre.'
+    const id = hash(sig + out.dep + back.dep + back.price), ticket = ticketOnly(back), all = back.price + (out.feed || 0), note = `Billet unique aller et retour : ${euro(ticket)} au total, à réserver ensemble`
+    const oa = toLegOpt(Object.assign({}, out, { price: ticket / 2 + (out.feed || 0), note, rt: { id, far: b.from, token: null, out: a.date, ret: b.date, low: ticketOnly(out) } }), 'm', a)
+    const ob = toLegOpt(Object.assign({}, back, { price: back.price - Math.round(ticket / 2), ins: null, note, pair: { id } }), 'm', b); if (!oa || !ob) return
+    const why = sum < Infinity ? `Billet unique choisi : ${euro(sum - all)} de moins que deux allers simples (${euro(sum)}).` : 'Billet unique pour arriver dans une ville et repartir d\'une autre.'
     ;[[a, oa], [b, ob]].forEach(([l, o]) => { tidy([o], [], (x) => x.price); o.bestPrice = false; const r = l.real && l.real.date === l.date ? l.real : { date: l.date, opts: [], why: '' }; l.real = { date: l.date, at: new Date().toISOString(), opts: [o, ...r.opts.filter((x) => !x.pair && !(x.rt && x.rt.far))], why: (r.why + ' ' + why).trim() }; l.opt = o; delete l.miss })
     sync(tt, hhOf(tt)); save()
   } catch (e) { if (e.stop) SR.err = e.message; else { say(A, `Billet unique non comparé : ${e.message}.`); save() } }

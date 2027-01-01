@@ -319,7 +319,7 @@ function checkTrip(trip, hh, prefs, ignored) {
     if (kids && o.dep < 7 * 60 && o.mode !== 'voiture') {
       const x = alt((a) => a.dep >= 8 * 60 && a.arrOff === 0 && (!st || a.arrMin <= toMin(st.until) - 30))
       add({ key: `early-${i}-${o.key}`, level: 'warn', where: { t: 'leg', i }, title: `Départ à ${fmtTime(o.dep)} avec des enfants`,
-        why: `Il faut être à ${o.depSt} vers ${fmtTime(o.dep - (o.mode === 'avion' ? 120 : 25))} : réveil très tôt pour toute la famille.`, fixes: x ? [take(x)] : [] })
+        why: `Il faut être à ${o.depSt} vers ${fmtTime(o.dep - (o.mode === 'avion' && !o.parts ? 120 : 25))} : réveil très tôt pour toute la famille.`, fixes: x ? [take(x)] : [] })
     }
   })
 
@@ -404,7 +404,7 @@ function scenarios(trip, hh, prefs) {
 }
 function modesSummary(t) {
   const m = {}
-  t.legs.forEach((l) => l.opt && (m[l.opt.mode] = (m[l.opt.mode] || 0) + 1))
+  t.legs.forEach((l) => l.opt && (l.opt.parts || [l.opt]).forEach((p) => (m[p.mode] = (m[p.mode] || 0) + 1)))
   const w = { train: ['train', 'trains'], avion: ['vol', 'vols'], bus: ['trajet en car', 'trajets en car'], voiture: ['trajet en voiture', 'trajets en voiture'] }
   return Object.entries(m).map(([k, n]) => `${n} ${w[k][n > 1 ? 1 : 0]}`).join(', ')
 }
@@ -473,7 +473,8 @@ function parseBudget(text) {
   return { v, each }
 }
 const WEEKDAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
-function parseTrip(text, today) {
+// opt.home : ville habituelle (lève les doutes) ; opt.origin : départ choisi à la main.
+function parseTrip(text, today, opt = {}) {
   today = today || todayIso()
   const budget = parseBudget(text)
   text = DMY(text)
@@ -487,9 +488,19 @@ function parseTrip(text, today) {
   if (!origin) { const rm = t.match(/ (retour|rentree|on rentre|rentrer|rentre) (a |au |sur |vers |en |a la maison a )?/); if (rm) { const after = rm.index + rm[0].length - 1; const f = found.find((x) => x.pos === after); if (f) origin = f.k } }
   if (!origin && found.length > 1 && /^ (de|d) $/.test(t.slice(0, found[0].pos + 1)) ) origin = found[0].k
   if (!origin && found.length > 2 && found[0].k === found[found.length - 1].k) origin = found[0].k
+  // « (aller) de Poitiers à Séoul », « Poitiers vers Séoul » ; « Poitiers, Séoul » : la première ville, proche de chez vous et sans durée, est le départ d'un voyage lointain.
+  if (!origin && found.length > 1 && found[0].k !== found[1].k) {
+    const [f, g] = found, mid = t.slice(f.end, g.pos + 1), pre = t.slice(0, f.pos + 1)
+    const timed = new RegExp(`^ (?:pendant |pour |durant |sur )?${NUM} (?:nuits?|jours?|j|semaines?) `).test(mid) || new RegExp(` ${NUM} (?:nuits?|jours?|semaines?) (?:a |au |en |sur |dans )?$`).test(pre)
+    const to = /^ (?:\| )?(?:a|au|aux|en|vers|jusqu a|jusqu au|direction|pour) $/.test(mid) && !/ (?:a|au|aux|en|dans|visiter|visite|sur) $/.test(pre)
+    const H = CITIES[opt.home], near = H && CITIES[f.k].cc && CITIES[f.k].cc === H.cc && dist(f.k, g.k) > 2500 && !/ (?:puis|et|ensuite|apres|avant) /.test(mid)
+    if (!timed && (to || near)) origin = f.k
+  }
+  if (opt.origin && found.some((f) => f.k !== opt.origin)) origin = opt.origin
   const occ = found.filter((f) => f.k !== origin)
   // Étapes (sans doublons consécutifs) et nuits précisées pour chacune : « Lyon 3 nuits », « 3 nuits à Lyon », « New York 5 jours ».
   const stops = [], explicit = [], used = []
+  const said = occ.length > 1 && (/ (?:puis|et|ensuite|apres|avant) /.test(t.slice(occ[0].end, occ[1].pos + 1))) // enchaînement dit clairement : c'est bien une étape
   occ.forEach((f, j) => {
     const prevEnd = j ? occ[j - 1].end : (found.filter((x) => x.pos < f.pos).pop() || { end: 0 }).end
     const nextPos = j < occ.length - 1 ? occ[j + 1].pos : (found.find((x) => x.pos > f.pos) || { pos: t.length - 1 }).pos
@@ -583,13 +594,14 @@ function parseTrip(text, today) {
       }
     }
   }
-  return { origin, stops, nights: split, explicit: explicit.map((x) => !!x), start, dateGuessed, dateLabel, budget, roundTrip: !/ aller simple | sans retour | one way /.test(t) }
+  return { origin, stops, said: said || !!explicit[0], nights: split, explicit: explicit.map((x) => !!x), start, dateGuessed, dateLabel, budget, roundTrip: !/ aller simple | sans retour | one way /.test(t) }
 }
 
 function newTrip(parsed, defaultOrigin) {
   const trip = { id: uid(), created: Date.now(), origin: parsed.origin || defaultOrigin || 'paris', start: parsed.start, roundTrip: parsed.roundTrip !== false,
     stops: parsed.stops.map((k, i) => ({ id: uid(), city: k, nights: parsed.nights[i] || 2, stay: null })), legs: [], extras: [], ignored: [], strategy: null, hhId: null }
   if (parsed.dateGuessed) trip.dateGuessed = true
+  if (parsed.said && trip.stops[0]) trip.stops[0].said = true
   rebuildLegs(trip)
   return trip
 }

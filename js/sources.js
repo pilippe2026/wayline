@@ -60,6 +60,7 @@ const AIRPORTS = { paris: 'pari', lyon: 'lys', marseille: 'mrs', nice: 'nce', bo
   kyoto: 'kix', osaka: 'osaa', hiroshima: 'hij', newyork: 'nyca', boston: 'bos', washington: 'wasa', montreal: 'yul', bangkok: 'bkk' }
 const iataOk = (s) => /^[a-z]{3,4}$/i.test(String(s || ''))
 function airportOf(key, leg, side) {
+  const hub = leg && hubFor(key, side === 'from' ? leg.to : leg.from); if (hub && hub.only) return AIRPORTS[hub.k] || hubIds(hub.k)[0].toLowerCase() // petite ville : vols depuis le grand aéroport relié
   const fromAi = leg && leg.iata && leg.iata[side]
   const near = !AIRPORTS[key] && !iataOk(fromAi) && CITIES[key] && CITIES[key].custom ? airportsNear(CITIES[key])[0] : null
   return AIRPORTS[key] || (iataOk(fromAi) ? String(fromAi).toLowerCase() : near ? near.id.toLowerCase() : null)

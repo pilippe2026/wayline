@@ -1,0 +1,17 @@
+WAYLINE V2.6 – DE VOTRE VILLE À L'AUTRE BOUT DU MONDE
+Base : WAYLINE V2.5.
+
+1. VILLE DE DÉPART MIEUX COMPRISE
+   « Poitiers Séoul », « de Poitiers à Séoul » : Poitiers est le départ, plus une étape de 7 nuits.
+   Dans un voyage déjà créé, Wayline pose la question en haut de la frise et corrige d'un geste.
+   Changer la ville de départ à la main ne la laisse plus en double dans les étapes.
+2. TRAIN + AVION EN UNE SEULE PROPOSITION
+   Depuis une ville sans grand aéroport, les vols sont cherchés au départ du grand aéroport relié au
+   train (Paris pour la France). Pour un vol lointain, c'est aussi comparé depuis Lyon, Bordeaux…
+   Le train va si possible jusqu'à la gare de l'aéroport (Paris-CDG), sinon jusqu'au centre-ville.
+   Un seul prix total, un seul horaire, à l'aller comme au retour (Europe).
+3. CORRESPONDANCES TENABLES
+   Au moins 2 h 30 à l'aéroport avant un vol lointain. Les vols sans train compatible le même jour
+   sont écartés, et c'est dit. Train et vol restent deux billets séparés : Wayline le rappelle.
+4. SI LE TRAIN MANQUE
+   Le vol est proposé seul, avec le trajet à ajouter signalé : jamais de prix inventé.

@@ -41,3 +41,5 @@ jobs:
         run: node tests/test_v24.js
       - name: Bon prix, sûr et complet (verdict, calendrier, vendeurs, billet unique, suivi)
         run: node tests/test_v25.js
+      - name: Départ compris, trajets combinés train + avion
+        run: node tests/test_v26.js

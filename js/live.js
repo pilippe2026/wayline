@@ -290,6 +290,7 @@ function toLegOpt(o, k, l) {
     door: dur + (mode === 'avion' ? 160 : mode === 'voiture' ? 0 : 40), changes, conn: changes ? num(o.conn) || 45 : 0, price: Math.round(num(o.price) || 0),
     label: [o.operator, o.name].filter(Boolean).join(' · ') || MODES[mode].label, depSt: o.depStation || A.n, arrSt: o.arrStation || B.n,
     cancellable: !!o.cancellable, real: true, url: safeUrl(o.url), source: String(o.source || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !num(o.price), rt: o.rt || null, agent: o.agent || '', ins: o.ins || null, book: o.book || null, pair: o.pair || null,
+    parts: o.parts || null, feed: o.feed || 0, gap: o.gap || '',
   }
 }
 function toStay(o, st, hh) {
@@ -425,7 +426,7 @@ function liveLegHtml(t, i) {
   const head = `<h3>Vraies offres ${realTag(l.opt)}</h3>`
   if (!r) return `${head}<button class="btn primary wide" data-act="live-leg" data-i="${i}" ${l.booked ? 'disabled' : ''}>${ICON.spark} Chercher les vrais horaires et prix</button>`
   return `${head}${r.why ? `<p class="hint">${esc(r.why)}</p>` : ''}<div class="opts">${r.opts.map((x, n) => `<button class="opt ${l.opt && l.opt.key === x.key ? 'on' : ''} ${S.prefs.modes[x.mode] ? '' : 'off'}" data-act="live-pick-leg" data-i="${i}" data-n="${n}" ${l.booked ? 'disabled' : ''}>
-      <div class="om">${modeIcon(x.mode)}</div><div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''}` : ' · direct'}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}${x.source ? ' · ' + esc(x.source) : ''}${x.note ? ' · ' + esc(x.note) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}${insTag(x)}</span></div>
+      <div class="om">${optIcon(x)}</div><div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''}` : ' · direct'}</small>${partsHtml(x)}<small class="st">${x.parts ? '' : `${esc(x.depSt)} → ${esc(x.arrSt)}`}${x.source ? ' · ' + esc(x.source) : ''}${x.note ? ' · ' + esc(x.note) : ''}</small><span class="tags">${trustTag(x.trust)}${bestTag(x)}${insTag(x)}</span></div>
       <span>${x.noPrice ? 'prix ?' : euro(x.price)}</span></button>`).join('')}</div>
     <p class="hint">Trouvé le ${new Date(r.at).toLocaleString('fr-FR')}. Les prix bougent : confirmez sur le site avant de payer. <button class="link sm" data-act="live-leg" data-i="${i}">Relancer</button></p>${moreHtml('leg', t, i)}`
 }
@@ -525,9 +526,9 @@ Demande : « ${String(text).slice(0, 600)} »
 Format : {"origin":null,"stops":[{"city":"","country":"","nights":null}],"start":"AAAA-MM-JJ ou null","totalNights":null,"oneWay":false}`
   const r = await Promise.race([iaOn() ? iaCall('lecture', { demande: String(text).slice(0, 600), aujourdhui: today, ville: CITIES[homeOf(draftHh(text))].n }) : claudeWeb('lecture', PARSE_SYS, prompt), new Promise((_, rej) => setTimeout(() => rej(new Error('délai')), 25000))])
   if (!r || !Array.isArray(r.stops) || !r.stops.length) return null
-  const local = parseTrip(text, today)
+  const local = parseTrip(text, today, { home: homeOf(draftHh(text)) })
   const place = async (name) => { if (!name) return null; const n = String(name); return resolveCity(n) || ((findCities(n).found[0] || {}).k) || (await geocode(n)) }
-  const origin = r.origin ? await place(r.origin) : null
+  const origin = (r.origin ? await place(r.origin) : null) || local.origin
   const stops = [], explicit = []
   for (const x of r.stops.slice(0, 15)) {
     const k = await place(x && x.city); if (!k || k === origin || stops[stops.length - 1] === k) continue
@@ -539,7 +540,7 @@ Format : {"origin":null,"stops":[{"city":"","country":"","nights":null}],"start"
   let k = 0
   const nights = explicit.map((x) => x || Math.max(1, Math.floor(each) + (k++ < Math.round((each % 1) * free) ? 1 : 0)))
   const start = /^\d{4}-\d{2}-\d{2}$/.test(String(r.start || '')) && r.start > today ? r.start : null
-  return { origin: origin || local.origin, stops, nights, explicit: explicit.map((x) => !!x), start: start || local.start, dateGuessed: !start && local.dateGuessed, dateLabel: null, roundTrip: !r.oneWay, ai: true }
+  return { origin, said: local.said, stops, nights, explicit: explicit.map((x) => !!x), start: start || local.start, dateGuessed: !start && local.dateGuessed, dateLabel: null, roundTrip: !r.oneWay, ai: true }
 }
 
 /* Après la création d'un voyage : recherche automatique des vraies offres */

@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '2.5'
+const VERSION = '2.6'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -168,8 +168,9 @@ function logo() { return `<svg class="logo" viewBox="0 0 40 40" aria-hidden="tru
 const EXAMPLES = ['Rome, Florence puis Venise, 10 jours fin juillet, départ Paris', 'Séoul, Gyeongju puis Busan, 12 jours en mai, départ Paris', 'Lisbonne, Porto puis Madrid, 10 jours en avril, départ Lyon', 'New York, Washington et Boston, 2 semaines en août', 'Hanoï, Hội An puis Hô Chi Minh-Ville, 3 semaines en février', 'Barcelone et Valence, 4 jours en mai, depuis Toulouse']
 // Phrase comprise + corrections faites d'un geste sur les puces (nuits par ville, date de départ).
 function draftParse(text) {
-  const p = parseTrip(text), sig = p.stops.join('>')
+  const home = homeOf(draftHh(text)); let p = parseTrip(text, null, { home }); const sig = [p.origin, ...p.stops].join('>')
   if (!R.adj || R.adj.sig !== sig) R.adj = { sig, nights: {}, start: null, origin: null }
+  if (R.adj.origin && CITIES[R.adj.origin]) p = parseTrip(text, null, { home, origin: R.adj.origin }) // départ choisi à la main : il n'est plus compté comme étape
   p.stops.forEach((_, i) => { if (R.adj.nights[i]) { p.nights[i] = R.adj.nights[i]; p.explicit[i] = true } })
   if (R.adj.start) { p.start = R.adj.start; p.dateGuessed = false; p.dateLabel = null }
   if (R.adj.origin && CITIES[R.adj.origin]) p.origin = R.adj.origin
@@ -315,7 +316,9 @@ function tabFrise(t, hh, iss) {
         : `<div class="banner ok">${ICON.check}<div><b>Tout s'enchaîne</b><small>Nuits couvertes et vrais horaires compatibles.</small></div></div>`
   const demoTip = t.demo && !S.tips.demo ? `<div class="tip">${ICON.lock}<span>Le logement de Venise est déjà réservé. Étirez Florence d'une nuit avec la poignée <b>⟷</b> pour voir le moteur réagir.</span><button class="icon-btn sm" data-act="tip-ok" data-k="demo" aria-label="Compris">${ICON.x}</button></div>` : ''
   const tip = !S.tips.stretch ? `<div class="tip">${ICON.spark}<span>Étirez une étape avec la poignée <b>⟷</b> à droite de son bloc pour ajouter ou retirer une nuit. La frise recalcule tout.</span><button class="icon-btn sm" data-act="tip-ok" aria-label="Compris">${ICON.x}</button></div>` : ''
-  return `${banner}${demoTip || tip}
+  const ask = iss.filter((x) => x.key.startsWith('home-')) // la question qui change tout le voyage passe en premier
+  iss = iss.filter((x) => !ask.includes(x))
+  return `${ask.map(issueHtml).join('')}${banner}${demoTip || tip}
     <div class="frise-wrap">${friseHtml(t, hh, iss)}</div>
     <div class="legend"><span><i class="lg ok"></i>tout s'enchaîne</span><span><i class="lg warn"></i>attention</span><span><i class="lg bad"></i>conflit</span><span>${ICON.lock} réservé</span></div>
     ${typeof doorListHtml === 'function' ? doorListHtml(t) : ''}
@@ -338,7 +341,7 @@ function friseHtml(t, hh, iss) {
     const lv = levelOf(iss, 'leg', i), x = (i < t.stops.length ? s.offs[i] : s.end) * W + (i === 0 ? 14 : 0)
     const o = l.opt
     return `<button class="leg lv-${lv}" style="left:${x}px" data-act="sheet" data-s="leg" data-i="${i}" aria-label="Trajet ${esc(CITIES[l.from].n)} vers ${esc(CITIES[l.to].n)}">
-      ${o ? modeIcon(o.mode) : ICON.alert}${l.booked ? `<i class="lk">${ICON.lock}</i>` : ''}<small>${o ? fmtTime(o.dep) : '?'}</small></button>`
+      ${o ? optIcon(o) : ICON.alert}${l.booked ? `<i class="lk">${ICON.lock}</i>` : ''}<small>${o ? fmtTime(o.dep) : '?'}</small></button>`
   }).join('')
   const stays = t.stops.map((st, i) => {
     const e = expectedStay(t, i), lv = levelOf(iss, 'stay', i)
@@ -391,7 +394,7 @@ function tabScenarios(t, hh) {
   ${cmp}
   <div class="cards">${list.map((s) => {
     const cur = t.strategy === s.key
-    const segs = s.trip.legs.map((l) => (l.opt ? `<span class="seg-m">${modeIcon(l.opt.mode)}<small>${fmtDur(l.opt.door)}</small></span>` : '')).join('<i class="sep"></i>')
+    const segs = s.trip.legs.map((l) => (l.opt ? `<span class="seg-m">${optIcon(l.opt)}<small>${fmtDur(l.opt.door)}</small></span>` : '')).join('<i class="sep"></i>')
     return `<article class="card ${s.recommended ? 'rec' : ''} ${cur ? 'cur' : ''}" id="sc-${s.key}">
       <div class="c-top"><h3>${s.title}</h3>${s.recommended ? `<span class="badge">${ICON.spark} Recommandé pour vous</span>` : ''}${cur ? '<span class="badge plain">Votre choix actuel</span>' : ''}${s.also ? `<span class="badge plain">Aussi ${s.also.join(' et ')}</span>` : ''}</div>
       <div class="c-price"><b>${money(s)}</b><small>${knownPrice(s.trip).done ? euro(knownPrice(s.trip).sum / Math.max(1, c.total)) + ' par personne' : someReal ? 'ses vrais prix restent à trouver' : 'prix comparé aux autres scénarios'}</small></div>
@@ -413,7 +416,7 @@ function tabScenarios(t, hh) {
 const showOffers = (k) => !!R.openOffers[k]
 function offersList(t, hh) {
   const rows = []
-  t.legs.forEach((l, i) => { if (l.opt && l.from !== l.to) rows.push({ x: l.opt, d: l.date, ic: modeIcon(l.opt.mode), t: `${CITIES[l.from].n} → ${CITIES[l.to].n}`, s: `${fmtShort(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)} · ${l.opt.label}`, price: l.opt.price, o: offers(t, hh, 'leg', i), b: l.booked }) })
+  t.legs.forEach((l, i) => { if (l.opt && l.from !== l.to) rows.push({ x: l.opt, d: l.date, ic: optIcon(l.opt), t: `${CITIES[l.from].n} → ${CITIES[l.to].n}`, s: `${fmtShort(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)} · ${l.opt.label}`, price: l.opt.price, o: offers(t, hh, 'leg', i), b: l.booked }) })
   t.stops.forEach((st, i) => { if (st.stay) rows.push({ x: st.stay, d: st.stay.from, ic: ICON.bed, t: `${st.stay.name}, ${CITIES[st.city].n}`, s: `${fmtShort(st.stay.from)} → ${fmtShort(addDays(st.stay.from, st.stay.nights))} · ${st.stay.nights} nuit${st.stay.nights > 1 ? 's' : ''}`, price: st.stay.total, o: offers(t, hh, 'stay', i), b: st.stay.booked }) })
   rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.ic === ICON.bed ? 1 : -1))
   return `<ul class="offers">${rows.map((r) => `<li><div class="of-h">${r.ic}<div><b>${esc(r.t)}</b><small>${esc(r.s)}</small></div><span>${r.b ? ICON.lock : priceTxt(r.x, r.price)}</span></div><div class="of-a">${offerBtns(r.o)}</div></li>`).join('')}</ul>
@@ -427,7 +430,7 @@ function cartItems(t, hh) {
     if (!l.opt || l.from === l.to) return
     const vol = l.opt.mode === 'avion' ? 3 : l.opt.mode === 'train' ? 2 : l.opt.mode === 'bus' ? 1 : 0
     items.push({ kind: 'leg', i, vol, price: l.opt.price, booked: l.booked, watch: l.watch, canc: l.opt.cancellable, date: l.date,
-      title: `${MODES[l.opt.mode].label} ${CITIES[l.from].n} → ${CITIES[l.to].n}`, sub: `${fmtDay(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)}${l.opt.arrOff ? ' (+1 j)' : ''} · ${l.opt.label}`,
+      title: `${optName(l.opt)} ${CITIES[l.from].n} → ${CITIES[l.to].n}`, sub: `${fmtDay(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)}${l.opt.arrOff ? ' (+1 j)' : ''} · ${l.opt.label}`,
       hint: l.opt.mode === 'avion' ? 'Les prix des vols bougent le plus vite.' : l.opt.mode === 'train' ? 'Les petits prix train partent tôt.' : l.opt.mode === 'voiture' ? 'Rien à réserver : budget carburant et péages.' : '',
       offers: offers(t, hh, 'leg', i) })
   })
@@ -445,13 +448,14 @@ function cartItems(t, hh) {
 function offers(t, hh, kind, i) {
   const item = kind === 'stay' ? t.stops[i].stay : t.legs[i].opt, real = typeof liveOffer === 'function' ? liveOffer(item) : null
   const list = offers0(t, hh, kind, i)
+  const two = partOffers(item); if (two.length) return [...two, ...list]
   return real ? [real, ...list.filter((x) => x.url !== real.url)] : list
 }
 function offers0(t, hh, kind, i) { // liens préremplis : voir js/sources.js
   return kind === 'stay' ? stayLinks(t, hh, i) : legLinks(t, hh, i)
 }
 const offerBtns = (list, cls = 'sm') => list.map((o, k) => `<a class="btn ${cls} ${k ? 'ghost' : 'offer'}" href="${esc(o.url)}" target="_blank" rel="noopener"${o.why ? ` title="${esc(o.why)}"` : ''}>${ICON.link} ${esc(o.p)}</a>`).join('')
-const offerBtnsShort = (list) => offerBtns(list.slice(0, 1)) + (list.length > 1 ? `<details class="more"><summary>${list.length - 1} autre${list.length > 2 ? 's' : ''} site${list.length > 2 ? 's' : ''}</summary><div class="ci-a">${offerBtns(list.slice(1))}</div></details>` : '')
+const offerBtnsShort = (list) => { const n = Math.max(1, list.filter((x) => x.part).length), k = list.length - n; return offerBtns(list.slice(0, n)) + (k > 0 ? `<details class="more"><summary>${k} autre${k > 1 ? 's' : ''} site${k > 1 ? 's' : ''}</summary><div class="ci-a">${offerBtns(list.slice(n))}</div></details>` : '') }
 function tabCart(t, hh) {
   const items = cartItems(t, hh), done = items.filter((x) => x.booked).length, tt = totalTxt(t, hh), seen = new Set()
   items.forEach((x) => { if (x.hint && seen.has(x.hint)) x.hint = ''; else if (x.hint) seen.add(x.hint) })
@@ -467,7 +471,7 @@ function tabCart(t, hh) {
       <div class="ci-n">${x.booked ? ICON.check : n + 1}</div>
       <div class="ci-b">
         <div class="ci-t"><b>${esc(x.title)}</b><span>${x.booked && !isReal(itemOf(x)) ? ICON.lock : priceTxt(itemOf(x), x.price)}</span></div>
-        <small>${esc(x.sub)}</small>
+        <small>${esc(x.sub)}</small>${x.kind === 'leg' ? partsHtml(itemOf(x)) : ''}
         <div class="tags">${typeof realTag === 'function' && !x.booked ? realTag(x.kind === 'stay' ? t.stops[x.i].stay : t.legs[x.i].opt) : ''}${isReal(itemOf(x)) ? `<span class="tag ${x.canc ? 'ok' : ''}">${esc(cancTxt(itemOf(x), true))}</span>${insTag(itemOf(x))}` : ''}${x.hint ? `<span class="tag soft">${esc(x.hint)}</span>` : ''}</div>
         <div class="ci-a">
           <button class="btn sm ${x.booked || oldPrice(itemOf(x)) ? '' : 'primary'}" data-act="book" data-kind="${x.kind}" data-i="${x.i}">${x.booked ? 'Annuler le marquage' : 'J\'ai réservé'}</button>
@@ -496,9 +500,9 @@ function tabToday(t, hh) {
   const stIdx = t.stops.findIndex((st) => st.stay && stayDates(st.stay).includes(iso))
   const sleep = stIdx >= 0 ? t.stops[stIdx] : null
   const legCards = legsToday.map(({ l, i }) => `<div class="today-card">
-      <div class="tc-k">${modeIcon(l.opt.mode)} ${MODES[l.opt.mode].label} · ${esc(l.opt.label)}</div>
+      <div class="tc-k">${optIcon(l.opt)} ${optName(l.opt)} · ${esc(l.opt.label)}</div>
       <div class="tt"><div><b>${fmtTime(l.opt.dep)}</b><small>${esc(l.opt.depSt)}</small></div><i class="arrow"></i><div><b>${fmtTime(l.opt.arrMin)}${l.opt.arrOff ? ' <sup>+1</sup>' : ''}</b><small>${esc(l.opt.arrSt)}</small></div></div>
-      <div class="tags">${l.booked ? '<span class="tag ok">' + ICON.ticket + ' Billet enregistré</span>' : '<span class="tag warn">Pas encore réservé</span>'}${l.opt.changes ? `<span class="tag">${l.opt.changes} changement${l.opt.changes > 1 ? 's' : ''}</span>` : '<span class="tag">Direct</span>'}<span class="tag">${fmtDur(l.opt.dur)}</span>${l.ref ? `<span class="tag">N° ${esc(l.ref)}</span>` : ''}</div>
+      ${partsHtml(l.opt)}<div class="tags">${l.booked ? '<span class="tag ok">' + ICON.ticket + ' Billet enregistré</span>' : '<span class="tag warn">Pas encore réservé</span>'}${l.opt.changes ? `<span class="tag">${l.opt.changes} changement${l.opt.changes > 1 ? 's' : ''}</span>` : '<span class="tag">Direct</span>'}<span class="tag">${fmtDur(l.opt.dur)}</span>${l.ref ? `<span class="tag">N° ${esc(l.ref)}</span>` : ''}</div>
       ${typeof doorDayHtml === 'function' ? doorDayHtml(t, i) : ''}
     </div>`).join('')
   const arriving = sleep && sleep.stay.from === iso
@@ -590,8 +594,8 @@ function viewSheet() {
       ${typeof liveLegHtml === 'function' ? liveLegHtml(t, sh.i) : ''}
       <details class="est" ${o && !o.real ? 'open' : ''}><summary>Horaires types (en attendant les vraies offres)</summary>
       <div class="opts">${opts.map((x) => `<button class="opt ${o && x.key === o.key ? 'on' : ''} ${S.prefs.modes[x.mode] ? '' : 'off'}" data-act="pick-leg" data-i="${sh.i}" data-key="${x.key}" ${l.booked ? 'disabled' : ''}>
-        <div class="om">${modeIcon(x.mode)}</div>
-        <div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''} (${x.conn} min)` : ' · direct'}${x.cancellable ? ' · échangeable' : ''}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}</small></div>
+        <div class="om">${optIcon(x)}</div>
+        <div><b>${fmtTime(x.dep)} → ${fmtTime(x.arrMin)}${x.arrOff ? ' <sup>+' + x.arrOff + '</sup>' : ''}</b><small>${esc(x.label)} · ${fmtDur(x.dur)}${x.changes ? ` · ${x.changes} changement${x.changes > 1 ? 's' : ''} (${x.conn} min)` : ' · direct'}${x.cancellable ? ' · échangeable' : ''}</small><small class="st">${esc(x.depSt)} → ${esc(x.arrSt)}</small>${partsHtml(x)}</div>
         <span>${level(x.price, refP)}</span></button>`).join('')}</div>
       <p class="hint">Horaires types et niveaux de prix comparés, calculés à partir des distances : ce ne sont pas des offres. Les modes que vous n'acceptez pas sont grisés.</p></details>
       ${o ? `<h3>Voir les offres</h3><div class="row-btns">${offerBtns(offers(t, hh, 'leg', sh.i), '')}</div>` : ''}
@@ -788,7 +792,7 @@ const ACTIONS = {
     if (!city) { toast(`Recherche de « ${raw} »…`); city = await geocode(raw) }
     if (!city) return toast(GEO.state[normCity(raw)] === 'offline' ? 'Pas de réseau : seules les villes intégrées sont disponibles.' : `« ${raw} » introuvable. Vérifiez l'orthographe.`)
     const t = trip(), hh = hhOf(t)
-    t.stops.splice(pos, 0, { id: uid(), city, nights: Math.max(1, Math.min(60, Math.round(Number(nn)) || 2)), stay: null })
+    t.stops.splice(pos, 0, { id: uid(), city, nights: Math.max(1, Math.min(60, Math.round(Number(nn)) || 2)), stay: null, said: true })
     sync(t, hh)
     const e = expectedStay(t, pos); t.stops[pos].stay = makeStay(city, STRATS[t.strategy || 'calm'].tier(hh), e.from, e.nights, hh)
     R.sheet = null; commitTrip(t); toast(`${CITIES[city].n} ajoutée. Vérifiez la frise.`)
@@ -816,7 +820,7 @@ function saveHhFromOnboard() {
 }
 
 /* ---------- Villes du monde entier : recherche en ligne (Open-Meteo, gratuit, sans clé) ---------- */
-const GEO = { state: {}, promise: {} }
+const GEO = { state: {}, promise: {} }, DOUBT = new Set()
 const REGION_PRICE = { eu: 110, na: 170, jp: 120, kr: 100, cn: 80, in: 50, as: 60, am: 80, af: 80, me: 120, tr: 80, oc: 150 }
 function restoreCustomCities() {
   S.custom = S.custom || {}
@@ -844,6 +848,16 @@ function candidates(text) {
     return ' ; ' + all0.slice(w.length).join(' ')
   })
   src.split(/[,;.\n]|\bpuis\b|\bet\b|\bensuite\b|->|→|\bvia\b|\bpar\b|\bavant\b|\bapres\b/).forEach((seg) => {
+    // « Poitiers Séoul », « aller de Poitiers à Séoul », « Paris vers Poitiers » : ville inconnue collée à une ville connue.
+    const at = findCities(seg); if (at.found.length) {
+      const tail = (x) => { const w = x.trim().split(' ').filter(Boolean); while (w.length && CAND_STOP.test(w[w.length - 1])) w.pop(); const k = w.findLastIndex((y) => /^(de|depuis|trajet|vol|train|aller|voyage|a|vers)$/.test(y)); return w.slice(k + 1) }
+      const head = (x) => { const m = /^ (?:a|vers|jusqu a) (.+)$/.exec(x); if (!m) return []; const w = m[1].trim().split(' '), k = w.findIndex((y) => CAND_BAD.test(y) || /^(avec|en|pour|pendant|depart|retour|puis|et|par)$/.test(y)); return k < 0 ? w : w.slice(0, k) }
+      for (const w of [tail(at.t.slice(0, at.found[0].pos)), head(at.t.slice(at.found[at.found.length - 1].end))]) {
+        const name = w.join(' '); if (!w.length || w.length > 4 || name.length < 3 || w.some((x) => CAND_BAD.test(x) || x === '|') || CAND_STOP.test(name) || out.includes(name) || resolveCity(name)) continue
+        DOUBT.add(name); if (GEO.state[name] !== 'miss') out.push(name) // incertain : gardé seulement si une ville porte exactement ce nom
+      }
+      return
+    }
     const w = seg.replace(/[^a-z0-9 -]/g, ' ').split(/\s+/).filter(Boolean)
     while (w.length && CAND_STOP.test(w[0])) w.shift()
     while (w.length && CAND_STOP.test(w[w.length - 1])) w.pop()
@@ -892,8 +906,8 @@ function cpInput(el) {
 }
 const PICKS = {
   'hh-home': (k) => { editHh.home = k; render() },
-  'draft-origin': (k) => { draftParse(R.draft); R.adj.origin = k; R.sheet = null; render() },
-  'trip-origin': (k) => { const t = trip(); t.origin = k; commitTrip(t); toast(`Départ de ${CITIES[k].n}.`) },
+  'draft-origin': (k) => { draftParse(R.draft); R.adj.origin = k; R.adj.nights = {}; R.sheet = null; render() },
+  'trip-origin': (k) => { const t = trip(); startFrom(t, k); commitTrip(t); toast(`Départ de ${CITIES[k].n}.`) },
   'new-city': (k, name) => { R.cp = { id: 'new-city', key: k, name, q: '', list: [] }; document.getElementById('new-city').value = name; document.getElementById('cp-new-city').innerHTML = '' },
 }
 ACTIONS['cp-pick'] = (el) => {
@@ -936,7 +950,7 @@ function geocode(name) {
   GEO.promise[key] = fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=5&language=fr&format=json`)
     .then((r) => r.json())
     .then((j) => {
-      const list = (j.results || []).filter((x) => x.country_code && x.latitude != null)
+      const list = (j.results || []).filter((x) => x.country_code && x.latitude != null && (!DOUBT.has(key) || (normCity(x.name) === key && (x.population || 0) >= 1000)))
       const res = list.find((x) => /^PPL/.test(x.feature_code || '')) || list[0]
       if (!res) { GEO.state[key] = 'miss'; return null }
       const k = geoCity(res, name)
@@ -1094,6 +1108,6 @@ async function receiveShared(code) {
 /* ---------- Démarrage ---------- */
 if (S.onboarded && !S.households.length) R.view = 'home'
 render()
-if (location.hash.startsWith('#voyage=')) receiveShared(location.hash.slice(8))
+if (location.hash.startsWith('#voyage=')) window.addEventListener('DOMContentLoaded', () => receiveShared(location.hash.slice(8))) // une fois tous les fichiers chargés
 document.documentElement.classList.add('ready')
 if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}))
