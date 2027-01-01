@@ -40,7 +40,7 @@ casablanca CMN|fes FEZ|agadir AGA|essaouira ESU|tanger TNG|tunis TUN|djerba DJE|
 los angeles LAX|san francisco SFO,OAK|las vegas LAS|san diego SAN|seattle SEA|chicago ORD,MDW|miami MIA,FLL|orlando MCO|la nouvelle-orleans MSY|nashville BNA|philadelphie PHL|denver DEN|phoenix PHX|grand canyon FLG|honolulu HNL|austin AUS|quebec YQB|toronto YYZ|vancouver YVR|ottawa YOW|banff YYC|mexico MEX,NLU|cancun CUN|tulum TQO,CUN|oaxaca OAX|la havane HAV|punta cana PUJ|pointe-a-pitre PTP|fort-de-france FDF|san jose SJO|panama PTY|bogota BOG|carthagene CTG|medellin MDE|lima LIM|cusco CUZ|quito UIO|la paz LPB|santiago SCL|buenos aires EZE,AEP|ushuaia USH|rio de janeiro GIG,SDU|sao paulo GRU,CGH|salvador SSA|montevideo MVD|sydney SYD|melbourne MEL|brisbane BNE|cairns CNS|perth PER|auckland AKL|queenstown ZQN|wellington WLG|papeete PPT|noumea NOU|fidji NAN`
   .split(/[|\n]/).map((x) => { const i = x.lastIndexOf(' '); return [x.slice(0, i), x.slice(i + 1)] }))
 // Villes d'Omio (trains, cars), relevées sur omio.com le 22/12/2026. Les autres sont demandées au relais.
-const OMIO = { paris: '379727', lyon: '379604', marseille: '379620', nice: '379691', bordeaux: '379252', toulouse: '379922', lille: '379577', strasbourg: '379901', nantes: '379683', montpellier: '379668',
+const OMIO = { 'x-poitiers-fr': '379749', paris: '379727', lyon: '379604', marseille: '379620', nice: '379691', bordeaux: '379252', toulouse: '379922', lille: '379577', strasbourg: '379901', nantes: '379683', montpellier: '379668',
   londres: '380553', edimbourg: '380324', amsterdam: '393153', bruxelles: '369233', bruges: '367310', berlin: '376217', munich: '376946', vienne: '368571', prague: '375859', budapest: '383168', geneve: '373096', zurich: '373297',
   copenhague: '377541', stockholm: '406057', lisbonne: '398773', porto: '398868', madrid: '378655', barcelone: '378468', seville: '378797', valence: '378849', grenade: '378585',
   rome: '388498', florence: '388058', venise: '388743', milan: '388252', naples: '388317', bologne: '387787', turin: '388718', cracovie: '398202', varsovie: '398532', split: '383018', dubrovnik: '382982' }
@@ -215,7 +215,7 @@ async function skyId0(k) { // numéro de ville Skyscanner : demandé une seule f
 }
 async function skyFlights(l, hh, ret, fresh) {
   const c = hhCounts(hh), adults = c.adults + c.kids.filter((a) => a > 17).length, kids = c.kids.filter((a) => a <= 17); if (adults > 8 || kids.length > 8) throw new SrcError('trop de voyageurs')
-  const [a, b] = await Promise.all([skyId(l.from), skyId(l.to)]), p = { engine: 'skyscanner_flights', departure_id: a, arrival_id: b, outbound_date: l.date, adults, currency: 'EUR', gl: 'fr', hl: 'fr-FR' }
+  const [a, b] = await Promise.all([skyId(flyCity(l.from, l.to)), skyId(flyCity(l.to, l.from))]), p = { engine: 'skyscanner_flights', departure_id: a, arrival_id: b, outbound_date: l.date, adults, currency: 'EUR', gl: 'fr', hl: 'fr-FR' }
   if (ret) p.return_date = ret
   if (kids.length) p.children_ages = kids.join(',')
   return srcCached('sky', p, skyOffers, fresh)
@@ -229,10 +229,10 @@ function legScore(o, hh) {
   return door + o.changes * 90 + (o.changes && o.conn < 45 ? 60 : 0) + (dep < 420 ? 90 : 0) + (arr >= 1350 || arr < 360 ? 90 : 0) + (o.price / Math.max(1, hhCounts(hh).persons)) * 0.8
 }
 function bestLegs(list, hh) {
-  const s = mergeSame(list, (o) => [o.mode, o.dep, o.arr, o.changes, norm(o.operator).slice(0, 4), o.back ? o.back.dep : ''].join('|'), (o) => o.price).sort((a, b) => legScore(a, hh) - legScore(b, hh))
+  const s = mergeSame(list, (o) => [o.mode, o.dep, o.arr, o.changes, o.parts ? o.name : norm(o.operator).slice(0, 4), o.back ? o.back.dep : ''].join('|'), (o) => o.price).sort((a, b) => legScore(a, hh) - legScore(b, hh))
   if (!s.length) return []
   const ins = (list.find((o) => o.ins) || {}).ins // l'avis de Google sur ce trajet vaut pour tous les vols, quel que soit le site
-  s.forEach((o, i) => { if (o.mode === 'avion' && ins) s[i] = Object.assign({}, o, { ins: Object.assign({}, ins, { p: o.price }) }) })
+  s.forEach((o, i) => { if (o.mode === 'avion' && ins) s[i] = Object.assign({}, o, { ins: Object.assign({}, ins, { p: ticketOnly(o) }) }) })
   const keep = new Set(s.slice(0, 5)); keep.add(s.reduce((a, b) => (b.price < a.price ? b : a)))
   for (const m of Object.keys(MODES)) s.filter((o) => o.mode === m).slice(0, 2).forEach((o) => keep.add(o)) // au moins deux choix par transport
   return s.filter((o) => keep.has(o))
@@ -260,16 +260,18 @@ async function airportsFor(k) {
   return (c.gair = a.slice(0, 3).map((x) => x.id).join(','))
 }
 async function flightParams(l, hh, ret) {
-  const [a, b] = await Promise.all([airportsFor(l.from), airportsFor(l.to)])
+  const [a, b] = await Promise.all([flyIds(l.from, l.to), flyIds(l.to, l.from)])
   if (a === b) throw new SrcError('pas de vol entre ces deux villes')
   return Object.assign({ engine: 'google_flights', departure_id: a, arrival_id: b, outbound_date: l.date, type: ret ? 1 : 2, currency: 'EUR', hl: 'fr', gl: 'fr' }, ret ? { return_date: ret } : {}, paxFlight(hh))
 }
 async function omioSearch(l, hh, fresh) {
   let ids = OMIO[l.from] && OMIO[l.to] ? { from: OMIO[l.from], to: OMIO[l.to] } : null
   if (!ids) ids = (await srcGet('/omio-ids', { de: omioSlug(l.from), vers: omioSlug(l.to) })).ids
-  if (!ids) return []
+  return ids ? omioQuery(ids, l.date, hh, fresh) : []
+}
+async function omioQuery(ids, date, hh, fresh) {
   const c = hhCounts(hh); if (c.total > 9) throw new SrcError('plus de 9 voyageurs : les sites demandent de réserver en plusieurs fois')
-  const p = { engine: 'omio', departure_id: ids.from, arrival_id: ids.to, outbound_date: l.date, adults: c.adults, hl: 'fr', currency: 'EUR' }
+  const p = { engine: 'omio', departure_id: ids.from, arrival_id: ids.to, outbound_date: date, adults: c.adults, hl: 'fr', currency: 'EUR' }
   if (c.kids.length) p.youth_ages = c.kids.join(',')
   return srcCached('omio', p, (d) => omioOffers(d), fresh)
 }
@@ -291,7 +293,7 @@ const wantSky = (land) => SR.level === 'complet' || (SR.level === 'malin' && !la
 function costOf(t) {
   const p = pending(t), stay = { eco: 1, malin: 2, complet: 3 }[SR.level], pair = openPair(t)
   let n = p.stays.length * stay + (pair && pair.some((i) => p.legs.includes(i)) ? 2 : 0)
-  p.legs.forEach((i) => { const l = t.legs[i], pl = legPlan(l); if (outboundOf(t, i) >= 0 || p.legs.some((k) => k < i && returnOf(t, k) === i)) { n++; return } n += returnOf(t, i) >= 0 ? 1 + (wantSky(false) ? 1 : 0) : (pl.omio ? 1 : 0) + (pl.flight ? 1 + (wantSky(pl.omio) ? 1 : 0) : 0) })
+  p.legs.forEach((i) => { const l = t.legs[i], pl = legPlan(l); n += pl.flight ? feedCost(l) : 0; if (outboundOf(t, i) >= 0 || p.legs.some((k) => k < i && returnOf(t, k) === i)) { n++; return } n += returnOf(t, i) >= 0 ? 1 + (wantSky(false) ? 1 : 0) : (pl.omio ? 1 : 0) + (pl.flight ? 1 + (wantSky(pl.omio) ? 1 : 0) : 0) })
   return n
 }
 const costTxt = (t) => `Environ ${costOf(t)} recherche${costOf(t) > 1 ? 's' : ''}${SR.left != null ? ` sur les ${SR.left} qui restent ce mois-ci` : ''}`
@@ -301,10 +303,11 @@ async function findLeg(t, i, hh, fresh, only) {
   const out = outboundOf(t, i)
   if (out >= 0) { // retour d'un aller-retour : les retours possibles avec l'aller choisi
     const o = t.legs[out].opt
-    if (o.rt.back) return { iata, offers: [Object.assign({}, o.rt.back, { price: Math.max(1, o.rt.back.price - o.price), note: [`Aller-retour : ${euro(o.rt.back.price)} au total, à réserver ensemble`, o.rt.back.note].filter(Boolean).join(' · ') })], why: 'Retour compris dans le billet aller-retour choisi.' }
+    const half = ticketOnly(o), fin = (x) => Object.assign({}, x, { token: null, ins: null, price: Math.max(1, x.price - half), note: [`Aller-retour : ${euro(ticketOnly(x))} au total${x.feed ? ' pour les vols' : ''}, à réserver ensemble`, x.note].filter(Boolean).join(' · ') })
+    if (o.rt.back) { const f = await feedFlights(l, hh, [o.rt.back], fresh); return { iata, offers: (f.list.length ? f.list : [o.rt.back]).map(fin), why: 'Retour compris dans le billet aller-retour choisi. ' + f.why } }
     const p = Object.assign(await flightParams(t.legs[out], hh, l.date), { departure_token: o.rt.token })
-    const list = await srcCached('retour', p, flightOffers, fresh)
-    return { iata, offers: bestLegs(list, hh).map((x) => Object.assign({}, x, { token: null, ins: null, price: Math.max(1, x.price - o.price), note: `Aller-retour : ${euro(x.price)} au total, à réserver ensemble` })), why: 'Prix de l\'aller-retour, partagé entre l\'aller et le retour.' }
+    const f = await feedFlights(l, hh, await srcCached('retour', p, flightOffers, fresh), fresh)
+    return { iata, offers: bestLegs(f.list, hh).map(fin), why: ('Prix de l\'aller-retour, partagé entre l\'aller et le retour. ' + f.why).trim() }
   }
   const j = returnOf(t, i)
   if (j >= 0) {
@@ -313,7 +316,8 @@ async function findLeg(t, i, hh, fresh, only) {
     if (wantSky(false)) sites.push({ n: 'Skyscanner', run: () => skyFlights(l, hh, ret, fresh) })
     const { list, bad, why } = await compare(sites)
     if (!list.length && bad.length) throw bad[0].e
-    return { iata, offers: bestLegs(list, hh).map((x) => Object.assign({}, x, { price: x.price / 2, note: [`Aller-retour ${x.back ? '' : 'dès '}${euro(x.price)} au total, à réserver ensemble`, x.note].filter(Boolean).join(' · '), back: null, rt: { token: x.token, back: x.back || null, out: l.date, ret, low: x.price } })), why: why + ' Prix de l\'aller-retour, partagé entre l\'aller et le retour.' }
+    const f = await feedFlights(l, hh, list, fresh)
+    return { iata, offers: bestLegs(f.list, hh).map((x) => Object.assign({}, x, { price: ticketOnly(x) / 2 + (x.feed || 0), note: [`Aller-retour ${x.back ? '' : 'dès '}${euro(ticketOnly(x))} au total${x.feed ? ' pour les vols' : ''}, à réserver ensemble`, x.note].filter(Boolean).join(' · '), back: null, rt: { token: x.token, back: x.back || null, out: l.date, ret, low: ticketOnly(x) } })), why: (why + ' Prix de l\'aller-retour, partagé entre l\'aller et le retour. ' + f.why).trim() }
   }
   const plan = legPlan(l), jobs = []
   const google = { n: 'Google Flights', run: async () => srcCached('vol', await flightParams(l, hh), flightOffers, fresh) }
@@ -328,6 +332,8 @@ async function findLeg(t, i, hh, fresh, only) {
   list = list.filter((o) => S.prefs.modes[o.mode])
   if (!list.length && plan.backup) { list = await google.run(); why = 'Comparé sur Omio, Google Flights.' }
   if (!list.length && bad.length) throw bad[0].e
+  const f = plan.flight ? await feedFlights(l, hh, list.filter((o) => o.mode === 'avion'), fresh) : null
+  if (f) { list = [...list.filter((o) => o.mode !== 'avion'), ...f.list]; why = (why + ' ' + f.why).trim() }
   return { iata, offers: bestLegs(list, hh), why }
 }
 async function findStay(t, i, hh, fresh, only) {

@@ -42,7 +42,7 @@ function stayPlace(st) {
 /* ---------- Durées estimées (gratuites) ---------- */
 function guess(a, b, own) {
   const crow = a.lat != null && b.lat != null ? kmOf(a, b) : 2.5, km = Math.max(1, crow * 1.35), r5 = (x) => Math.max(5, Math.round(x / 5) * 5) // une gare est supposée en ville
-  const out = [{ way: 'transit', min: r5(12 + (km < 10 ? km * 3.2 : 32 + (km - 10) * 1.3)) }, { way: 'taxi', min: r5(8 + (km < 10 ? km * 2.4 : 24 + (km - 10) * 0.9)) }]
+  const out = [{ way: 'transit', min: r5(Math.min(12 + (km < 10 ? km * 3.2 : 32 + (km - 10) * 1.3), 90 + km * 0.42)) }, { way: 'taxi', min: r5(8 + (km < 10 ? km * 2.4 : 24 + (km - 10) * 0.9)) }]
   if (own) out.push({ way: 'auto', min: r5(8 + (km < 10 ? km * 2.4 : 24 + (km - 10) * 0.9)) + 10 })
   return out.map((o) => Object.assign(o, { key: o.way, km: Math.round(km) }))
 }
@@ -60,9 +60,10 @@ function pickWay(opts, tr, hh, at) {
 function doorPlan(t, i) {
   const l = t.legs[i], o = l && l.opt; if (!o || l.from === l.to || o.mode === 'voiture') return null
   const hh = hhOf(t), last = i >= t.stops.length, long = o.mode === 'avion' && dist(l.from, l.to) > 3000
-  const before = o.mode === 'avion' ? (long ? 180 : 120) : 20, after = o.mode === 'avion' ? (long ? 45 : 30) : 5
-  const a = { side: 'a', from: i ? stayPlace(t.stops[i - 1]) : homePlace(t, hh), to: hubPlace(o, l.from, o.depSt), at: o.dep - before }
-  const b = { side: 'b', from: hubPlace(o, l.to, o.arrSt), to: last ? homePlace(t, hh) : stayPlace(t.stops[i]), at: o.arr + after }
+  const P = o.parts, oa = P ? { mode: P[0].mode, real: o.real } : o, ob = P ? { mode: P[P.length - 1].mode, real: o.real } : o // trajet combiné : on rejoint la gare, pas l'aéroport
+  const before = oa.mode === 'avion' ? (long ? 180 : 120) : 20, after = ob.mode === 'avion' ? (long ? 45 : 30) : 5
+  const a = { side: 'a', from: i ? stayPlace(t.stops[i - 1]) : homePlace(t, hh), to: hubPlace(oa, l.from, o.depSt), at: o.dep - before }
+  const b = { side: 'b', from: hubPlace(ob, l.to, o.arrSt), to: last ? homePlace(t, hh) : stayPlace(t.stops[i]), at: o.arr + after }
   for (const x of [a, b]) {
     x.tr = (l.tr || {})[x.side] || {}; x.sig = doorSig(x, l.date); x.real = x.tr.real && x.tr.real.sig === x.sig ? x.tr.real : null
     const own = !!(x.from.home || x.to.home), est = guess(x.from, x.to, own)
@@ -71,7 +72,7 @@ function doorPlan(t, i) {
     x.sel = pickWay(x.opts, x.tr, hh, x.side === 'a' ? x.at - 45 : x.at)
   }
   const leave = a.at - a.sel.min, arrive = b.at + b.sel.min
-  return { l, o, a, b, before, after, leave, arrive, total: o.dep - leave + o.dur + arrive - o.arr, sure: !!(a.real && b.real) }
+  return { l, o, a, b, out: ob.mode, before, after, leave, arrive, total: o.dep - leave + o.dur + arrive - o.arr, sure: !!(a.real && b.real) }
 }
 const dayTag = (min) => { const d = Math.floor(min / 1440); return d < 0 ? ' la veille' : d ? ` (+${d} j)` : '' }
 const clock = (min) => fmtTime(min) + dayTag(min)
@@ -188,16 +189,16 @@ function doorHtml(t, i) {
     <p class="d-sum"><b>${doorLine(t, i, p)}</b><small>${about(p)}${fmtDur(totalOf(p))} en tout${p.sure ? '' : ', liaisons estimées (≈)'}</small></p>
     <ol class="d-line">${row(leaveOf(p), p.a.from.home ? 'Départ : ' + (p.a.from.center ? p.a.from.n : 'chez vous') : p.a.from.n)}${doorStep(t, i, p, 'a')}
       ${row(p.a.at, p.a.to.n, `${fmtDur(p.before)} avant le départ`)}
-      ${row(l.opt.dep, `${MODES[l.opt.mode].label} de ${fmtTime(l.opt.dep)}`, `${fmtDur(l.opt.dur)}, arrivée ${clock(l.opt.arr)}${l.opt.arrOff || CITIES[l.from].tz !== CITIES[l.to].tz ? ' heure locale' : ''}`)}
-      ${row(p.b.at, p.b.from.n, l.opt.mode === 'avion' ? `${fmtDur(p.after)} pour les bagages et la sortie` : 'descente et sortie')}${doorStep(t, i, p, 'b')}
+      ${l.opt.parts ? l.opt.parts.map((x, n, all) => (n ? `<li class="d-move"><small>Correspondance : ${fmtDur(x.dep - all[n - 1].arr)}${atAirport(all[n - 1].st2 + ' ', stCode(x.st1)) || atAirport(x.st1, stCode(all[n - 1].st2)) ? '' : ', changement de gare ou d\'aéroport compris'}</small></li>` : '') + row(x.dep, `${MODES[x.mode].label} de ${fmtTime(x.dep)}`, `${x.st1} → ${x.st2}, ${fmtDur(x.dur)}, arrivée ${clock(x.arr)}`)).join('') : row(l.opt.dep, `${MODES[l.opt.mode].label} de ${fmtTime(l.opt.dep)}`, `${fmtDur(l.opt.dur)}, arrivée ${clock(l.opt.arr)}${l.opt.arrOff || CITIES[l.from].tz !== CITIES[l.to].tz ? ' heure locale' : ''}`)}
+      ${row(p.b.at, p.b.from.n, p.out === 'avion' ? `${fmtDur(p.after)} pour les bagages et la sortie` : 'descente et sortie')}${doorStep(t, i, p, 'b')}
       ${row(arriveOf(p), p.b.to.home ? 'Arrivée : ' + (p.b.to.center ? p.b.to.n : 'chez vous') : p.b.to.n)}</ol>
-    ${own && !hh.addr && t.origin === homeOf(hh) ? `<button class="link sm" data-act="sheet" data-s="hh-edit" data-id="${hh.id}">Partir de mon adresse exacte</button>` : ''}
+    ${comboNote(t, l)}${own && !hh.addr && t.origin === homeOf(hh) ? `<button class="link sm" data-act="sheet" data-s="hh-edit" data-id="${hh.id}">Partir de mon adresse exacte</button>` : ''}
     ${doorBtn(t, i)}</section>`
 }
 function doorListHtml(t) {
   const list = t.legs.map((l, i) => ({ l, i, p: doorPlan(t, i) })).filter((x) => x.p); if (!list.length) return ''
   return `<section class="flex doors"><div class="flex-h"><b>Porte à porte</b><small>liaisons comprises</small></div>
-    ${list.map(({ l, i, p }) => `<button class="d-row" data-act="sheet" data-s="leg" data-i="${i}"><span class="d-ic">${ICON[WAYS[p.a.sel.way].ic]}${modeIcon(l.opt.mode)}${ICON[WAYS[p.b.sel.way].ic]}</span><span><b>${esc(CITIES[l.from].n)} → ${esc(CITIES[l.to].n)}</b><small>${fmtShort(l.date)} · ${doorLine(t, i, p)}</small></span><span class="d-tot">${about(p)}${fmtDur(totalOf(p))}</span></button>`).join('')}
+    ${list.map(({ l, i, p }) => `<button class="d-row" data-act="sheet" data-s="leg" data-i="${i}"><span class="d-ic">${ICON[WAYS[p.a.sel.way].ic]}${optIcon(l.opt)}${ICON[WAYS[p.b.sel.way].ic]}</span><span><b>${esc(CITIES[l.from].n)} → ${esc(CITIES[l.to].n)}</b><small>${fmtShort(l.date)} · ${doorLine(t, i, p)}</small></span><span class="d-tot">${about(p)}${fmtDur(totalOf(p))}</span></button>`).join('')}
     ${doorBtn(t)}</section>`
 }
 function doorDayHtml(t, i) { // Jour J : l'essentiel, puis les liens pour y aller

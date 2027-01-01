@@ -1,5 +1,5 @@
 /* =====================================================================
-   WAYLINE – LE RELAIS DES VRAIES OFFRES (V2.5)
+   WAYLINE – LE RELAIS DES VRAIES OFFRES (V2.6)
    À quoi ça sert : la source des prix (SerpApi) refuse les appels venant directement d'une page web,
    et sa clé ne doit jamais se trouver dans l'application. Ce petit serveur gratuit (Cloudflare Workers)
    garde la clé et transmet les recherches de Wayline, rien d'autre. Il n'enregistre rien.
