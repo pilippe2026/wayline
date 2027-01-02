@@ -345,7 +345,8 @@ const STRATS = {
   fast: { title: 'Le plus rapide', tier: () => 'std' },
   calm: { title: 'Le plus reposant', tier: (hh) => (hhCounts(hh).persons > 2 ? 'confort' : 'std') },
 }
-function scoreOpt(o, strat, hh, until) {
+function scoreOpt(o, strat, hh, until) { return scoreBase(o, strat, hh, until) + (o.gap ? 5000 : 0) }
+function scoreBase(o, strat, hh, until) {
   const c = hhCounts(hh), young = c.youngest !== null && c.youngest < 6
   if (strat === 'cheap') return o.price + o.door * 0.02
   if (strat === 'fast') return o.door + o.price * 0.02 + (o.arrOff || o.arrMin > until ? 400 : 0)
@@ -378,7 +379,12 @@ function buildScenario(trip, hh, prefs, strat) {
   t.legs.forEach((l, i) => {
     if (l.booked) return
     const date = legExpectedDate(t, i), until = i < t.stops.length ? toMin(TIERS[(t.stops[i].stay || {}).tier || tier].until) : 1440
-    if (l.date === date && isRoundTicket(trip, trip.legs[i] || l)) return
+    if (l.date === date && isRoundTicket(trip, trip.legs[i] || l)) {
+      // L'aller du billet reste ; son retour peut varier parmi ceux qui vont avec cet aller.
+      const backs = l.opt.half ? acceptedOpts(realLegOpts(l, date).filter((o) => o.half), prefs) : []
+      if (backs.length > 1) l.opt = backs.slice().sort((a, b) => scoreOpt(a, strat, hh, until) - scoreOpt(b, strat, hh, until))[0]
+      return
+    }
     // Les scénarios se composent des vraies offres dès qu'elles sont là : aucune recherche de plus, et des prix comparables.
     const off = trip.legs[i] && trip.legs[i].opt ? trip.legs[i].opt.arrOff : 0, found = acceptedOpts(realLegOpts(l, date), prefs), sameNight = found.filter((o) => o.arrOff === off)
     const opts = sameNight.length ? sameNight : found.length ? found : acceptedOpts(legOptions(l.from, l.to, date, hh), prefs)
@@ -390,6 +396,16 @@ function buildScenario(trip, hh, prefs, strat) {
   t.extras = (t.extras || []).filter((x) => t.legs[x.leg] && t.legs[x.leg].booked)
   return t
 }
+// Un choix moins bon ou égal partout (prix, durée, changements, alertes, note des logements) n'est jamais recommandé.
+const stayScore = (t) => { const r = t.stops.filter((s) => s.stay && s.stay.real && s.stay.rating).map((s) => score10(s.stay)); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0 }
+function beats(a, b) {
+  const A = [a.tot.price, a.tot.travel, a.tot.changes, a.bad, a.warn, -stayScore(a.trip)], B = [b.tot.price, b.tot.travel, b.tot.changes, b.bad, b.warn, -stayScore(b.trip)]
+  return A.every((x, i) => x <= B[i]) && A.some((x, i) => x < B[i])
+}
+function recommend(list) {
+  const ok = list.filter((s) => !s.bad), rec = ok.find((s) => !(s.trip.stops.every((x) => x.stay && x.stay.real) && ok.some((o) => o !== s && beats(o, s))))
+  list.forEach((s) => (s.recommended = s === rec))
+}
 function scenarios(trip, hh, prefs) {
   const order = { prix: ['cheap', 'calm', 'fast'], temps: ['fast', 'calm', 'cheap'], confort: ['calm', 'fast', 'cheap'] }[prefs.priority] || ['calm', 'cheap', 'fast']
   const list = order.map((k) => {
@@ -397,8 +413,7 @@ function scenarios(trip, hh, prefs) {
     return { key: k, title: STRATS[k].title, trip: t, tot: totals(t), bad: iss.filter((x) => x.level === 'bad').length, warn: iss.filter((x) => x.level === 'warn').length, issues: iss }
   })
   // Jamais de recommandation pour un scénario qui garde un conflit.
-  const rec = list.find((s) => !s.bad)
-  if (rec) rec.recommended = true
+  recommend(list)
   list.forEach((s) => (s.why = whyText(s, hh, prefs, list)))
   return list
 }

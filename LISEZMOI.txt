@@ -1,4 +1,4 @@
-WAYLINE V2.6 (BÊTA) – Votre voyage multidestinations, sans conflit.
+WAYLINE V2.7 (BÊTA) – Votre voyage multidestinations, sans conflit.
 ===================================================================
 
 Wayline assemble logements et trajets d'un voyage en plusieurs étapes, vérifie que
@@ -50,4 +50,4 @@ Sans synchronisation : Réglages > Mes données > « Enregistrer une sauvegarde 
 puis sur l'autre appareil « Ouvrir une sauvegarde… ».
 
 NOUVEAUTÉS
-Voir NOUVEAUTES_V2.6.txt (et les fichiers NOUVEAUTES des versions précédentes).
+Voir NOUVEAUTES_V2.7.txt (et les fichiers NOUVEAUTES des versions précédentes).

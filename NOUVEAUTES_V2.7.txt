@@ -1,0 +1,19 @@
+WAYLINE V2.7 – DES RETOURS SENSÉS, UN CONSEIL JUSTIFIÉ
+
+1. Aller-retour jugé dans les deux sens
+   Jusqu'ici, Wayline choisissait un aller-retour d'après l'aller : un retour de plus de 30 heures pouvait passer.
+   La durée, les changements et l'heure d'arrivée du retour comptent maintenant autant que ceux de l'aller.
+   Quand un même aller existe avec plusieurs retours, ils sont proposés ensemble, sans recherche de plus.
+
+2. Trajet trop long : signalé
+   Un trajet bien plus long que l'autre sens, ou que les autres offres trouvées, est signalé sur la frise.
+   Si une meilleure offre est déjà trouvée, un bouton la choisit et dit ce qu'elle coûte en plus ou en moins.
+
+3. Recommandation justifiée
+   Un choix moins bon partout n'est plus jamais recommandé.
+   L'écran « Choix » montre le prix et la note du logement, et dit quand les trajets sont les mêmes.
+   Les durées de transport sont toutes indiquées porte à porte.
+
+4. Train + avion
+   Un vol bien plus court que les autres a droit à une deuxième recherche de train, par le centre-ville.
+   Sans train ce jour-là, il reste visible, avec le trajet manquant indiqué.

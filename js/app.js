@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '2.6'
+const VERSION = '2.7'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -295,7 +295,7 @@ function viewTrip() {
       <button class="hh-pill small" data-act="sheet" data-s="hh-trip" aria-label="Changer de foyer pour ce voyage">${hhPills(hh)}<span class="pill-edit">Changer</span></button>
       <div class="kpis">
         <div><b>${tt.b}</b><small>${tt.s}</small></div>
-        <div><b>${fmtDur(tot.travel)}</b><small>de transport</small></div>
+        <div><b>${fmtDur(tot.travel)}</b><small>de transport, porte à porte</small></div>
         <div><b>${sched(t).end} nuit${sched(t).end > 1 ? 's' : ''}</b><small>${t.stops.length} étape${t.stops.length > 1 ? 's' : ''}</small></div>
       </div>
       ${budgetHtml(t)}
@@ -376,9 +376,11 @@ function tabScenarios(t, hh) {
   const sig = (s) => s.trip.legs.map((l) => (l.opt ? l.opt.key : '')).concat(s.trip.stops.map((st) => (st.stay && st.stay.real ? st.stay.name : '?' + s.key))).join('|')
   for (const s of list.slice().sort((a, b) => (b.key === t.strategy) - (a.key === t.strategy))) {
     if (!list.includes(s)) continue
-    list.filter((o) => o !== s && sig(o) === sig(s)).forEach((o) => { (s.also = s.also || []).push(o.title.toLowerCase()); if (o.recommended) s.recommended = true; list.splice(list.indexOf(o), 1) })
+    list.filter((o) => o !== s && sig(o) === sig(s)).forEach((o) => { (s.also = s.also || []).push(o.title.toLowerCase()); list.splice(list.indexOf(o), 1) })
   }
-  if (list.some((s) => s.recommended && s.bad)) { list.forEach((s) => (s.recommended = false)); const r = list.find((s) => !s.bad); if (r) r.recommended = true }
+  recommend(list)
+  const stays = (s) => s.trip.stops.map((x) => x.stay).filter(Boolean), sumOf = (s) => stays(s).reduce((a, x) => a + x.total, 0), rated = list.some((s) => stayScore(s.trip)), realStays = list.every((s) => stays(s).length && stays(s).every((x) => x.real && !x.noPrice))
+  const sameLegs = list.length > 1 && list.every((s) => s.trip.legs.every((l, i) => (l.opt || {}).key === (list[0].trip.legs[i].opt || {}).key))
   const pr = { prix: 'le prix', temps: 'le temps', confort: 'le confort' }[S.prefs.priority]
   const avg = Math.min(...list.map((s) => s.tot.price)), allReal = list.every((s) => knownPrice(s.trip).done)
   const someReal = list.some((s) => knownPrice(s.trip).done) // jamais un vrai prix en face d'une estimation
@@ -386,15 +388,18 @@ function tabScenarios(t, hh) {
   const none = !list.some((s) => s.recommended)
   const cmp = `<table class="cmp"><thead><tr><th></th>${list.map((s) => `<th scope="col"><a href="#sc-${s.key}">${s.title}</a>${s.recommended ? `<i class="cmp-rec">${ICON.spark}</i>` : ''}</th>`).join('')}</tr></thead><tbody>
     <tr><th scope="row">Prix</th>${list.map((s) => `<td>${money(s)}</td>`).join('')}</tr>
+    ${realStays ? `<tr><th scope="row">dont logement</th>${list.map((s) => `<td>${euro(sumOf(s))}</td>`).join('')}</tr>` : ''}
+    ${rated ? `<tr><th scope="row">Note du logement</th>${list.map((s) => `<td>${stayScore(s.trip) ? stayScore(s.trip).toFixed(1).replace('.', ',') + '/10' : '?'}</td>`).join('')}</tr>` : ''}
     <tr><th scope="row">Transport</th>${list.map((s) => `<td>${fmtDur(s.tot.travel)}</td>`).join('')}</tr>
     <tr><th scope="row">Changements</th>${list.map((s) => `<td>${s.tot.changes}</td>`).join('')}</tr>
     <tr><th scope="row">Cohérence</th>${list.map((s) => `<td class="${s.bad ? 'bad' : s.warn ? 'warn' : 'ok'}">${s.bad ? ICON.alert + ' ' + s.bad : s.warn ? ICON.alert + ' ' + s.warn : ICON.check}</td>`).join('')}</tr></tbody></table>`
   return `<p class="lead sm">${['', 'Un itinéraire complet', 'Deux itinéraires complets', 'Trois itinéraires complets'][list.length]} pour <b>${esc(hhLabel(hh))}</b>${list.length > 1 ? ', classés' : ', choisi'} selon votre priorité (${pr}).${allReal ? ' Vrais prix, composés à partir des offres déjà trouvées, pour tout le foyer.' : ' Les € comparent les scénarios entre eux : les vrais prix arrivent avec la recherche des offres.'}</p>
   ${none ? `<div class="banner bad">${ICON.alert}<div><b>Aucun scénario ne s'enchaîne encore</b><small>Wayline ne recommande pas un voyage qui garde un conflit. Corrigez-le sur la frise : la solution est proposée. <button class="link" data-act="tab" data-k="frise">Voir la frise</button></small></div></div>` : ''}
   ${cmp}
+  ${sameLegs && allReal ? '<p class="hint">Les trajets sont les mêmes dans tous ces choix : seul le logement change, et avec lui le temps pour le rejoindre.</p>' : ''}
   <div class="cards">${list.map((s) => {
     const cur = t.strategy === s.key
-    const segs = s.trip.legs.map((l) => (l.opt ? `<span class="seg-m">${optIcon(l.opt)}<small>${fmtDur(l.opt.door)}</small></span>` : '')).join('<i class="sep"></i>')
+    const segs = s.trip.legs.map((l, i) => (l.opt ? `<span class="seg-m">${optIcon(l.opt)}<small>${fmtDur((doorPlan(s.trip, i) || { total: l.opt.door }).total)}</small></span>` : '')).join('<i class="sep"></i>')
     return `<article class="card ${s.recommended ? 'rec' : ''} ${cur ? 'cur' : ''}" id="sc-${s.key}">
       <div class="c-top"><h3>${s.title}</h3>${s.recommended ? `<span class="badge">${ICON.spark} Recommandé pour vous</span>` : ''}${cur ? '<span class="badge plain">Votre choix actuel</span>' : ''}${s.also ? `<span class="badge plain">Aussi ${s.also.join(' et ')}</span>` : ''}</div>
       <div class="c-price"><b>${money(s)}</b><small>${knownPrice(s.trip).done ? euro(knownPrice(s.trip).sum / Math.max(1, c.total)) + ' par personne' : someReal ? 'ses vrais prix restent à trouver' : 'prix comparé aux autres scénarios'}</small></div>
@@ -430,7 +435,7 @@ function cartItems(t, hh) {
     if (!l.opt || l.from === l.to) return
     const vol = l.opt.mode === 'avion' ? 3 : l.opt.mode === 'train' ? 2 : l.opt.mode === 'bus' ? 1 : 0
     items.push({ kind: 'leg', i, vol, price: l.opt.price, booked: l.booked, watch: l.watch, canc: l.opt.cancellable, date: l.date,
-      title: `${optName(l.opt)} ${CITIES[l.from].n} → ${CITIES[l.to].n}`, sub: `${fmtDay(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)}${l.opt.arrOff ? ' (+1 j)' : ''} · ${l.opt.label}`,
+      title: `${optName(l.opt)} ${CITIES[l.from].n} → ${CITIES[l.to].n}`, sub: `${fmtDay(l.date)} · ${fmtTime(l.opt.dep)} → ${fmtTime(l.opt.arrMin)}${l.opt.arrOff ? ` (+${l.opt.arrOff} j)` : ''} · ${fmtDur(l.opt.dur)} · ${l.opt.label}`,
       hint: l.opt.mode === 'avion' ? 'Les prix des vols bougent le plus vite.' : l.opt.mode === 'train' ? 'Les petits prix train partent tôt.' : l.opt.mode === 'voiture' ? 'Rien à réserver : budget carburant et péages.' : '',
       offers: offers(t, hh, 'leg', i) })
   })
