@@ -45,3 +45,5 @@ jobs:
         run: node tests/test_v26.js
       - name: Retours sensés, trajets trop longs signalés, recommandation justifiée
         run: node tests/test_v27.js
+      - name: Ce que Wayline fait gagner, calculé sur les vraies offres
+        run: node tests/test_v28.js
