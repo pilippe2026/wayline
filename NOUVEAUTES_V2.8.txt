@@ -1,0 +1,10 @@
+WAYLINE V2.8 – CE QUE WAYLINE VOUS FAIT GAGNER
+
+En haut de chaque voyage, un résumé dit ce que votre choix vous fait gagner :
+- l'argent et le temps, par rapport à la moyenne des vraies offres trouvées pour ce voyage ;
+- les pièges évités : les offres trouvées qui auraient posé problème (trajet très long, correspondance
+  trop courte, arrivée trop tardive…).
+Touchez le résumé pour voir le détail. Si vous payez plus pour aller plus vite, ou l'inverse, c'est dit.
+
+Rien n'est estimé : il faut au moins trois vraies offres pour comparer un trajet ou un logement,
+et rien ne s'affiche quand il n'y a pas de gain. Ce calcul ne consomme aucune recherche.

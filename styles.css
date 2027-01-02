@@ -496,3 +496,12 @@ button.pchip { border: 0; min-height: 34px; }
 /* V2.6 – trajets combinés train + avion */
 .duo { display: inline-flex; gap: 2px; align-items: center; } .om .duo .ic, .leg .duo .ic { width: 16px; height: 16px; }
 .parts { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 3px; } .parts li { display: flex; gap: 6px; align-items: flex-start; font-size: .8rem; font-weight: 400; } .parts .ic { width: 15px; height: 15px; flex: none; margin-top: 2px; }
+
+/* V2.8 – ce que Wayline fait gagner */
+.gain { flex: 1 1 100%; border-top: 1px solid var(--line); padding-top: 8px; }
+.gain summary { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none; }
+.gain summary::-webkit-details-marker { display: none; }
+.gain summary svg { flex: none; color: var(--brand); }
+.gain summary b { display: block; font-size: .95rem; }
+.gain ul { margin: 4px 0 6px; padding-left: 18px; font-size: .85rem; }
+.gain li + li { margin-top: 4px; }

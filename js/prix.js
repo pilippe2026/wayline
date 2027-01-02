@@ -247,6 +247,40 @@ function keepPairs(t) {
   })
 }
 
+/* ---------- Ce que Wayline fait gagner ---------- */
+// Uniquement à partir des vraies offres trouvées pour ce voyage : le choix actuel face à la moyenne des offres comparées (3 au moins).
+// Rien n'est estimé, et rien ne s'affiche s'il n'y a pas de gain.
+let gainMemo = { k: '', v: null }
+function gains(t, hh) {
+  const live = t.legs.map((l) => (l.opt && l.opt.real && l.real && l.real.date === l.date ? l.real.opts : []))
+  const key = JSON.stringify([t.id, t.start, t.origin, paxSig(hh), S.prefs.modes, t.legs.map((l, i) => [l.to, l.booked, l.opt && l.opt.key, l.opt && l.opt.price, live[i].map((o) => [o.key, o.price])]), t.stops.map((s) => [s.nights, s.stay && s.stay.name, s.stay && s.stay.total, s.stay && s.stay.paid, s.real && s.real.at])])
+  if (gainMemo.k === key) return gainMemo.v
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length, g = { money: 0, base: 0, time: 0, n: 0, traps: [] }
+  t.legs.forEach((l, i) => {
+    const o = l.opt, opts = live[i].filter((x) => !x.noPrice && !x.gap && S.prefs.modes[x.mode]); if (!o || l.paid || !isReal(o) || o.gap || opts.length < 3) return
+    g.money += mean(opts.map((x) => x.price)) - o.price; g.base += o.price; g.time += mean(opts.map((x) => x.dur)) - o.dur; g.n += opts.length
+  })
+  t.stops.forEach((st, i) => {
+    const s = st.stay, opts = s && !s.paid && isReal(s) ? realStayOpts(st, expectedStay(t, i)) : []; if (opts.length < 3) return
+    g.money += mean(opts.map((x) => x.total)) - s.total; g.base += s.total; g.n += opts.length
+  })
+  // Pièges : offres trouvées qui auraient créé une alerte de trajet que le choix actuel n'a pas.
+  const bad = (x, i) => checkTrip(x, hh, S.prefs, []).filter((y) => y.level !== 'info' && y.where.t === 'leg' && y.where.i === i)
+  t.legs.forEach((l, i) => {
+    if (l.booked || live[i].length < 2 || bad(t, i).length) return
+    live[i].filter((o) => o.key !== l.opt.key && S.prefs.modes[o.mode]).forEach((o) => { const x = clone(t); x.legs[i].opt = clone(o); const y = bad(x, i)[0]; if (y) g.traps.push({ leg: `${CITIES[l.from].n} → ${CITIES[l.to].n}`, at: fmtTime(o.dep), why: y.title.replace(/^.+ → [^:]+ : (.)/, (_, c) => c.toUpperCase()) }) })
+  })
+  gainMemo = { k: key, v: g }; return g
+}
+function gainHtml(t, hh) {
+  const g = gains(t, hh), money = g.money >= 5 && g.money >= g.base * 0.02 ? Math.round(g.money) : 0, time = g.time >= 30 ? Math.round(g.time / 5) * 5 : 0, k = g.traps.length, s = k > 1 ? 's' : ''
+  const head = [money && `${euro(money)} de moins`, time && `${fmtDur(time)} de trajet en moins`, k && `${k} piège${s} évité${s}`].filter(Boolean); if (!head.length) return ''
+  const cost = money && g.time <= -30 ? `, pour ${fmtDur(Math.round(-g.time / 5) * 5)} de trajet en plus` : time && g.money <= -5 ? `, pour ${euro(-g.money)} de plus` : ''
+  return `<details class="gain" ${keepOpen('gain')}><summary>${ICON.spark}<span><b>${head.join(' · ')}</b><small>avec Wayline, sur ce voyage</small></span></summary><ul>
+    ${money || time ? `<li>Par rapport à la moyenne des ${g.n} vraies offres comparées (trajets et logements)${cost}.</li>` : ''}
+    ${g.traps.slice(0, 3).map((x) => `<li>${esc(x.leg)}, départ ${x.at} : écarté. ${esc(x.why)}.</li>`).join('')}${k > 3 ? `<li>Et ${k - 3} autre${k > 4 ? 's' : ''}.</li>` : ''}</ul></details>`
+}
+
 /* ---------- 8. Suivi des prix ---------- */
 const railKey = (l) => ['R', l.from, l.to, l.date].join('|')
 const followKey = (t, kind, i) => { if (kind === 'leg') { const l = t.legs[i], o = l.opt; return ['L', l.from, l.to, l.date, o.mode, o.dep, o.arrMin].join('|') } const s = t.stops[i].stay; return ['S', t.stops[i].city, s.from, s.nights, norm(s.name)].join('|') }

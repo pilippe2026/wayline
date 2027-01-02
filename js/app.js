@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '2.7'
+const VERSION = '2.8'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -299,6 +299,7 @@ function viewTrip() {
         <div><b>${sched(t).end} nuit${sched(t).end > 1 ? 's' : ''}</b><small>${t.stops.length} étape${t.stops.length > 1 ? 's' : ''}</small></div>
       </div>
       ${budgetHtml(t)}
+      ${typeof gainHtml === 'function' ? gainHtml(t, hh) : ''}
     </div>
     <nav class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${R.tab === k}" class="${R.tab === k ? 'on' : ''}" data-act="tab" data-k="${k}">${l}${k === 'frise' && w !== 'ok' ? `<i class="dot ${w}"></i>` : ''}</button>`).join('')}</nav>
     ${typeof newsHtml === 'function' ? newsHtml(t) : ''}${typeof liveBanner === 'function' ? liveBanner(t) : ''}
