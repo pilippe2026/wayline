@@ -1,7 +1,7 @@
 // Wayline : interface. Tout reste sur l'appareil (localStorage) ; synchronisation facultative avec un dépôt GitHub privé (js/cloud.js).
 'use strict'
 
-const VERSION = '2.8'
+const VERSION = '2.9'
 const KEY = 'wayline.v1'
 const DAY_W = 64
 
@@ -61,7 +61,7 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600)
 }
 // Toute modification d'un voyage peut être annulée d'un geste (les vraies offres trouvées reviennent avec).
-const UNDOABLE = new Set(['fix', 'ignore', 'flex', 'choose', 'nights', 'tier', 'pick-leg', 'move-stop', 'rm-stop', 'add-stop', 'del-trip', 'live-pick-leg', 'live-pick-stay', 'hh-use', 'door-pick'])
+const UNDOABLE = new Set(['fix', 'ignore', 'flex', 'choose', 'nights', 'tier', 'pick-leg', 'move-stop', 'rm-stop', 'add-stop', 'del-trip', 'live-pick-leg', 'live-pick-stay', 'hh-use', 'door-pick', 'faster'])
 const snap = () => { const t = trip(); return t ? { id: t.id, json: JSON.stringify(t) } : null }
 function offerUndo(before) {
   if (!before) return
@@ -302,7 +302,7 @@ function viewTrip() {
       ${typeof gainHtml === 'function' ? gainHtml(t, hh) : ''}
     </div>
     <nav class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${R.tab === k}" class="${R.tab === k ? 'on' : ''}" data-act="tab" data-k="${k}">${l}${k === 'frise' && w !== 'ok' ? `<i class="dot ${w}"></i>` : ''}</button>`).join('')}</nav>
-    ${typeof newsHtml === 'function' ? newsHtml(t) : ''}${typeof liveBanner === 'function' ? liveBanner(t) : ''}
+    ${typeof newsHtml === 'function' ? newsHtml(t) : ''}${typeof liveBanner === 'function' ? liveBanner(t) : ''}${iss.filter((x) => x.slow).map(issueHtml).join('')}
     <section class="t-body">${body}</section>
   </main>`
 }
@@ -318,14 +318,14 @@ function tabFrise(t, hh, iss) {
   const demoTip = t.demo && !S.tips.demo ? `<div class="tip">${ICON.lock}<span>Le logement de Venise est déjà réservé. Étirez Florence d'une nuit avec la poignée <b>⟷</b> pour voir le moteur réagir.</span><button class="icon-btn sm" data-act="tip-ok" data-k="demo" aria-label="Compris">${ICON.x}</button></div>` : ''
   const tip = !S.tips.stretch ? `<div class="tip">${ICON.spark}<span>Étirez une étape avec la poignée <b>⟷</b> à droite de son bloc pour ajouter ou retirer une nuit. La frise recalcule tout.</span><button class="icon-btn sm" data-act="tip-ok" aria-label="Compris">${ICON.x}</button></div>` : ''
   const ask = iss.filter((x) => x.key.startsWith('home-')) // la question qui change tout le voyage passe en premier
-  iss = iss.filter((x) => !ask.includes(x))
+  const shown = iss.filter((x) => !ask.includes(x) && !x.slow) // un trajet trop long est signalé en haut de chaque onglet
   return `${ask.map(issueHtml).join('')}${banner}${demoTip || tip}
     <div class="frise-wrap">${friseHtml(t, hh, iss)}</div>
     <div class="legend"><span><i class="lg ok"></i>tout s'enchaîne</span><span><i class="lg warn"></i>attention</span><span><i class="lg bad"></i>conflit</span><span>${ICON.lock} réservé</span></div>
     ${typeof doorListHtml === 'function' ? doorListHtml(t) : ''}
     ${typeof railHtml === 'function' ? railHtml(t) : ''}
     ${typeof calHtml === 'function' ? calHtml(t, hh) : ''}
-    <div class="issues">${iss.length ? iss.map(issueHtml).join('') : ''}</div>
+    <div class="issues">${shown.map(issueHtml).join('')}</div>
     <button class="btn wide" data-act="sheet" data-s="addstop">${ICON.plus} Ajouter une étape</button>`
 }
 function friseHtml(t, hh, iss) {
@@ -364,6 +364,7 @@ function issueHtml(x) {
     <div class="is-h">${x.level === 'info' ? ICON.info : ICON.alert}<b>${esc(x.title)}</b></div>
     <p class="why">${esc(noAmount(x.why))}</p>
     ${x.fixes.length ? `<div class="fixes">${x.fixes.map((f, k) => `<button class="btn fix ${k === 0 ? 'primary' : ''}" data-act="fix" data-key="${esc(x.key)}" data-k="${k}">${esc(noAmount(f.label))}</button>`).join('')}</div>` : ''}
+    ${x.slow && typeof fasterBtn === 'function' ? fasterBtn(x) : ''}
     ${x.level !== 'info' ? `<button class="link sm" data-act="ignore" data-key="${esc(x.key)}">Garder ainsi</button>` : ''}
   </div>`
 }

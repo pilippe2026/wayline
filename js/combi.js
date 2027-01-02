@@ -152,19 +152,78 @@ const comboNote = (t, l) => {
   return `<p class="hint">${ICON.info} Le train et le vol sont <b>deux billets séparés</b> : si le train est en retard, le vol n'attend pas. ${fr ? 'Certaines compagnies vendent aussi « Train + Air », un seul billet avec report sans frais selon ses conditions : comparez avant de payer.' : 'Gardez de la marge.'}</p>`
 }
 
+/* ---------- Trajet trop long : le raccourcir d'un geste ---------- */
+// Durée de référence si ce vol est anormalement long, sinon 0.
+const USUAL = new Map()
+function usualDur(l, hh) { // durée habituelle sur cette distance, d'après les horaires types (gratuit)
+  const k = [l.from, l.to, l.date, JSON.stringify(S.prefs.modes)].join('|')
+  if (!USUAL.has(k)) USUAL.set(k, Math.min(...legOptions(l.from, l.to, l.date, hh).filter((x) => x.mode === 'avion').map((x) => x.dur)))
+  return USUAL.get(k)
+}
+function slowOf(t, i, hh) {
+  const l = t.legs[i], o = l.opt; if (!o || !o.real || l.booked || o.mode !== 'avion' || l.from === l.to) return 0
+  const found = (x) => [x.opt && x.opt.real ? x.opt : null, ...(x.real && x.real.date === x.date ? x.real.opts : [])].filter(Boolean), ref = Math.min(...t.legs.filter((x) => x === l || (x.from === l.to && x.to === l.from)).flatMap(found).map((x) => x.dur))
+  if (o.dur >= Math.max(ref * 1.5, ref + 360)) return ref
+  const u = usualDur(l, hh); return isFinite(u) && o.dur >= Math.max(u * 1.8, u + 480) ? u : 0
+}
+// Trajets à revoir ensemble : les deux moitiés d'un même billet, sinon le seul trajet trop long.
+const fastLegs = (t, i) => { const m = mateOf(t, i); return m >= 0 && isRoundTicket(t, t.legs[i]) ? (t.legs[m].booked ? [] : [Math.min(i, m), Math.max(i, m)]) : [i] }
+function fastCost(t, i) {
+  const idx = fastLegs(t, i), feed = idx.reduce((n, k) => n + feedCost(t.legs[k]), 0), rt = idx.length > 1 && returnOf(t, idx[0]) === idx[1]
+  return (rt ? 3 + (wantSky(false) ? 1 : 0) : 0) + idx.length + feed
+}
+const FAST = {} // recherches en cours, par voyage et par trajet
+function fasterBtn(x) {
+  const t = S.trips.find((y) => y.id === x.t); if (!x.more || x.tried || !t || !srcReady() || !fastLegs(t, x.i).length) return ''
+  if (FAST[x.t + ':' + x.i]) return '<p class="hint"><span class="spin"></span> Recherche d\'un trajet plus court…</p>'
+  return `<div class="fixes"><button class="btn fix primary" data-act="faster" data-i="${x.i}">Trouver un trajet plus court</button></div><small class="cost">${fastCost(t, x.i)} recherches environ, moins si c'est déjà en mémoire</small>`
+}
+// 1. l'aller-retour, jugé sur la durée des deux sens ; 2. à défaut, des allers simples. Le voyage ne change que si c'est nettement mieux.
+async function faster(tripId, i) {
+  const t = S.trips.find((x) => x.id === tripId), id = tripId + ':' + i; if (!t || FAST[id] || LV.busy[tripId]) return
+  const hh = hhOf(t), idx = fastLegs(t, i), old = t.legs[i].opt, sig = (x) => JSON.stringify([x.origin, x.start, x.hhId, paxSig(hhOf(x)), x.stops.map((s) => [s.city, s.nights, s.stay && s.stay.name, s.stay && s.stay.booked]), x.legs.map((l) => [l.date, l.booked, l.opt && l.opt.key, l.opt && l.opt.price])]), was = sig(t)
+  const sum = (x, f) => idx.reduce((n, k) => n + f(x.legs[k].opt), 0), bad = (x) => checkTrip(x, hh, S.prefs, []).filter((y) => y.level === 'bad').length, errs = []; if (!idx.length) return
+  const attempt = async (solo) => {
+    const w = clone(t)
+    idx.forEach((k) => { const l = w.legs[k]; delete l.solo; dropReal(l); delete l.miss; if (solo) l.solo = true })
+    for (const k of idx) { const r = await findLeg(w, k, hh, false); if (!applyLeg(w, k, r, true, hh)) return null }
+    sync(w, hh)
+    const o = w.legs[i].opt
+    return o && o.real && !o.noPrice && !o.gap && o.dur + 180 <= old.dur && sum(w, (x) => x.dur) + 180 <= sum(t, (x) => x.dur) && !idx.some((k) => slowOf(w, k, hh) || w.legs[k].opt.gap) && bad(w) <= bad(t) ? w : null
+  }
+  FAST[id] = true; SR.err = ''; refresh()
+  let w = null
+  try {
+    QUICK = { off: Object.fromEntries(idx.filter((k) => k < t.stops.length).map((k) => [k, t.legs[k].opt.arrOff])) }
+    for (const solo of idx.length > 1 && returnOf(t, idx[0]) === idx[1] ? [false, true] : [true]) {
+      try { w = await attempt(solo) } catch (e) { errs.push(e); if (e.stop) break }
+      if (w) break
+    }
+  } finally { QUICK = null; delete FAST[id] }
+  const tt = S.trips.find((x) => x.id === tripId)
+  if (!tt || sig(tt) !== was) { refresh(); return toast('Le voyage a changé pendant la recherche : rien n\'a été remplacé.') }
+  if (w) {
+    const d = Math.round(sum(w, (x) => x.price) - sum(tt, (x) => x.price)), door = (x) => fmtDur((doorPlan(x, i) || { total: x.legs[i].opt.dur }).total), txt = `${door(w)} au lieu de ${door(tt)}` // porte à porte, comme dans l'alerte
+    tt.legs = w.legs; tt.stops = w.stops; commitTrip(tt)
+    toast(`Trajet raccourci : ${txt}, ${d ? `${euro(Math.abs(d))} de ${d > 0 ? 'plus' : 'moins'}` : 'même prix'}.`)
+  } else if (errs.length) { refresh(); toast('Recherche impossible : ' + errs[0].message + '. Rien n\'a changé.') }
+  else { tt.legs[i].tried = { at: new Date().toISOString(), date: tt.legs[i].date, key: old.key }; save(); refresh(); toast('Rien de nettement plus court ce jour-là. Votre trajet est gardé.') }
+  srcState()
+}
+Object.assign(ACTIONS, { faster: (el) => faster(R.tripId, Number(el.dataset.i)) })
+
 /* ---------- Alertes ---------- */
 const checkCombi = checkTrip
 checkTrip = function (t, hh, prefs, ignored) {
   const out = checkCombi(t, hh, prefs, ignored), add = (x) => { if (!ignored || !ignored.includes(x.key)) out.push(x) }
   t.legs.forEach((l, i) => { if (l.opt && l.opt.gap && !l.booked) add({ key: `gap-leg-${i}-${l.opt.key}`, level: 'warn', where: { t: 'leg', i }, title: `${l.opt.gap} : à prévoir`, why: `Ce vol part ou arrive par un grand aéroport. Aucun train compatible n'a été trouvé : ajoutez ${l.opt.gap} et son prix.`, fixes: [] }) })
-  // Trajet bien plus long que l'autre sens ou que les autres offres trouvées : on le dit, avec mieux si on l'a.
+  // Trajet bien plus long que l'autre sens, que les autres offres trouvées ou que d'habitude : on le dit, avec mieux si on l'a.
   t.legs.forEach((l, i) => {
-    const o = l.opt; if (!o || !o.real || l.booked || o.mode !== 'avion') return
-    const found = (x) => [x.opt && x.opt.real ? x.opt : null, ...(x.real && x.real.date === x.date ? x.real.opts : [])].filter(Boolean), ref = Math.min(...t.legs.filter((x) => x === l || (x.from === l.to && x.to === l.from)).flatMap(found).map((x) => x.dur))
-    if (o.dur < Math.max(ref * 1.5, ref + 360)) return
+    const o = l.opt, s = slowOf(t, i, hh); if (!s) return
     const ticket = isRoundTicket(t, l), best = realLegOpts(l, l.date).filter((x) => prefs.modes[x.mode] && x.dur + 180 < o.dur && (!ticket || (o.half && x.half))).sort((a, b) => !!a.gap - !!b.gap || scoreOpt(a, 'calm', hh, 1440) - scoreOpt(b, 'calm', hh, 1440))[0]
-    add({ key: `slow-${i}-${o.key}`, level: 'warn', where: { t: 'leg', i }, title: `${CITIES[l.from].n} → ${CITIES[l.to].n} : ${fmtDur(o.dur)}, c'est très long`,
-      why: `Un trajet comparable prend ${fmtDur(ref)}. ${best ? 'Une offre déjà trouvée est bien plus courte.' : ticket ? 'Ce retour va avec l\'aller choisi : touchez l\'aller, puis « Relancer », pour comparer d\'autres allers-retours.' : 'Touchez ce trajet, puis « Relancer », pour comparer d\'autres offres.'}`,
+    const tried = l.tried && l.tried.date === l.date && l.tried.key === o.key ? l.tried : null, p = doorPlan(t, i)
+    add({ key: `slow-${i}-${o.key}`, level: 'warn', slow: true, i, t: t.id, more: !best || !!best.gap, tried: !!tried, where: { t: 'leg', i }, title: `${CITIES[l.from].n} → ${CITIES[l.to].n} : ${fmtDur(p ? p.total : o.dur)}, c'est très long`,
+      why: `${fmtDur(Math.round((o.dur - s) / 30) * 30)} de plus qu'un trajet comparable. ${best ? 'Une offre déjà trouvée est bien plus courte.' : tried ? `Cherché le ${new Date(tried.at).toLocaleDateString('fr-FR')} : rien de nettement plus court ce jour-là. Un autre jour de départ peut aider.` : srcReady() ? 'Wayline peut en chercher un plus court et le poser à votre place, prix compris.' : 'Activez les vraies offres dans Réglages pour en chercher un plus court.'}`,
       fixes: best ? [{ label: `Prendre ${fmtTime(best.dep)} → ${fmtTime(best.arrMin)}, ${fmtDur(best.dur)}${best.gap ? ', train à prévoir' : ''}${best.price === o.price ? '' : `, ${euro(Math.abs(best.price - o.price))} de ${best.price > o.price ? 'plus' : 'moins'}`}`, run: (x) => { x.legs[i].opt = Object.assign({}, best) } }] : [] })
   })
   // Ville de départ prise pour une étape (voyages créés avant la V2.6, ou phrase ambiguë).

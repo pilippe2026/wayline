@@ -76,7 +76,7 @@ globalThis.fetch = async (u) => {
     check(c.b === '09:00' && c.sum === 700 && !c.slow.length, 'corrigé : prix total exact, plus d\'alerte')
     // 3. Seul un retour lent existe : il est dit, sans fausse solution
     sky = 'lent'; await page.evaluate(() => { S.trips = [] }); await go(); const d = await state()
-    check(d.slow.length === 1 && /Relancer/.test(d.slow[0]) && d.slow[0].endsWith('/ '), 'aucun mieux trouvé : alerte avec la marche à suivre')
+    check(d.slow.length === 1 && /peut en chercher un plus court/.test(d.slow[0]) && d.slow[0].endsWith('/ '), 'aucun mieux trouvé : alerte avec la marche à suivre')
     sky = 'tous'; await page.evaluate(() => { S.trips = [] }); await go()
     // 4. Recommandation : jamais un choix moins bon partout ; la note du logement est montrée
     const r = await page.evaluate(() => {

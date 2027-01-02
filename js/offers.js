@@ -222,11 +222,13 @@ async function skyFlights(l, hh, ret, fresh) {
 }
 
 /* ---------- Choix des meilleures offres ---------- */
+let QUICK = null // « Trouver un trajet plus court » : la durée passe avant la priorité habituelle
 function legScore(o, hh) {
   const door = (o.durationMin || 0) + (o.mode === 'avion' ? 160 : 40), dep = hm(o.dep) || 0, arr = hm(o.arr) || 0
   // Train manquant : ce vol passe après les trajets complets. À prix égal, le plus court d'abord.
-  if (S.prefs.priority === 'prix') return o.price + door * 0.005 + (o.gap ? 5000 : 0)
-  if (S.prefs.priority === 'temps') return door + (o.gap ? 5000 : 0) + (o.price / Math.max(1, hhCounts(hh).persons)) * 0.1
+  const pr = QUICK ? 'confort' : S.prefs.priority
+  if (pr === 'prix') return o.price + door * 0.02 + (o.gap ? 5000 : 0)
+  if (pr === 'temps') return door + (o.gap ? 5000 : 0) + (o.price / Math.max(1, hhCounts(hh).persons)) * 0.1
   return door + (o.gap ? 5000 : 0) + o.changes * 90 + (o.changes && o.conn < 45 ? 60 : 0) + (dep < 420 ? 90 : 0) + (arr >= 1350 || arr < 360 ? 90 : 0) + (o.price / Math.max(1, hhCounts(hh).persons)) * 0.8
 }
 // Aller-retour : on juge les deux sens. Retour pas encore connu : supposé aussi long que l'aller.
@@ -241,6 +243,8 @@ function foldBacks(list, hh, l) {
   for (const g of m.values()) { g.sort((a, b) => tripScore(a, hh, l) - tripScore(b, hh, l)); const keep = new Set(g.slice(0, 4)); keep.add(g.reduce((a, b) => (b.price < a.price ? b : a))); out.push(Object.assign({}, g[0], { backs: [...keep].map((x) => x.back) })) }
   return out
 }
+// Même nuit d'arrivée que le trajet remplacé, si possible : le logement reste valable.
+const nightGap = (o, i) => (QUICK && QUICK.off[i] != null && (o.arrDayOffset || 0) !== QUICK.off[i] ? 600 : 0)
 function bestLegs(list, hh, score = legScore) {
   const s = mergeSame(list, (o) => [o.mode, o.dep, o.arr, o.changes, o.parts ? o.name : norm(o.operator).slice(0, 4), o.back ? o.back.dep : ''].join('|'), (o) => o.price).sort((a, b) => score(a, hh) - score(b, hh))
   if (!s.length) return []
@@ -296,8 +300,8 @@ function legPlan(l) {
 }
 // Long-courrier : un aller-retour coûte souvent bien moins que deux allers simples. On le cherche donc comme tel.
 function returnOf(t, i) {
-  const l = t.legs[i]; if (!l || l.booked || !S.prefs.modes.avion || legPlan(l).omio || dist(l.from, l.to) < 2500) return -1
-  for (let j = t.legs.length - 1; j > i; j--) if (t.legs[j].from === l.to && t.legs[j].to === l.from && !t.legs[j].booked) return j
+  const l = t.legs[i]; if (!l || l.booked || l.solo || !S.prefs.modes.avion || legPlan(l).omio || dist(l.from, l.to) < 2500) return -1
+  for (let j = t.legs.length - 1; j > i; j--) if (t.legs[j].from === l.to && t.legs[j].to === l.from && !t.legs[j].booked && !t.legs[j].solo) return j
   return -1
 }
 const outboundOf = (t, j) => t.legs.findIndex((l, i) => i < j && l.opt && l.opt.real && l.opt.rt && (l.opt.rt.token || l.opt.rt.back) && l.opt.rt.ret === t.legs[j].date && l.date === l.opt.rt.out && l.from === t.legs[j].to && l.to === t.legs[j].from)
@@ -330,12 +334,12 @@ async function findLeg(t, i, hh, fresh, only) {
     const { list, bad, why } = await compare(sites)
     if (!list.length && bad.length) throw bad[0].e
     const f = await feedFlights(l, hh, foldBacks(list, hh, l), fresh)
-    return { iata, offers: bestLegs(f.list, hh, (x) => tripScore(x, hh, l)).map((x) => Object.assign({}, x, { price: ticketOnly(x) / 2 + (x.feed || 0), note: [`Aller-retour ${x.back ? '' : 'dès '}${euro(ticketOnly(x))} au total${x.feed ? ' pour les vols' : ''}, à réserver ensemble`, x.note].filter(Boolean).join(' · '), back: null, backs: null, rt: { token: x.token, back: x.back || null, backs: x.backs || null, out: l.date, ret, low: ticketOnly(x) } })), why: (why + ' Prix de l\'aller-retour, partagé entre l\'aller et le retour. ' + f.why).trim() }
+    return { iata, offers: bestLegs(f.list, hh, (x) => tripScore(x, hh, l) + nightGap(x, i)).map((x) => Object.assign({}, x, { price: ticketOnly(x) / 2 + (x.feed || 0), note: [`Aller-retour ${x.back ? '' : 'dès '}${euro(ticketOnly(x))} au total${x.feed ? ' pour les vols' : ''}, à réserver ensemble`, x.note].filter(Boolean).join(' · '), back: null, backs: null, rt: { token: x.token, back: x.back || null, backs: x.backs || null, out: l.date, ret, low: ticketOnly(x) } })), why: (why + ' Prix de l\'aller-retour, partagé entre l\'aller et le retour. ' + f.why).trim() }
   }
   const plan = legPlan(l), jobs = []
   const google = { n: 'Google Flights', run: async () => srcCached('vol', await flightParams(l, hh), flightOffers, fresh) }
   if (plan.omio) jobs.push({ n: 'Omio', run: () => omioSearch(l, hh, fresh) })
-  if (plan.flight) { jobs.push(google); if (wantSky(plan.omio)) jobs.push({ n: 'Skyscanner', run: () => skyFlights(l, hh, null, fresh) }) }
+  if (plan.flight) { jobs.push(google); if (wantSky(plan.omio) && !QUICK) jobs.push({ n: 'Skyscanner', run: () => skyFlights(l, hh, null, fresh) }) }
   if (only) { // revérifier une offre : on n'interroge que son site
     const all = [{ n: 'Omio', run: () => omioSearch(l, hh, fresh) }, google, { n: 'Skyscanner', run: () => skyFlights(l, hh, null, fresh) }], one = all.find((x) => x.n === only)
     return { iata, offers: one ? await one.run() : [], why: '' }
@@ -347,7 +351,7 @@ async function findLeg(t, i, hh, fresh, only) {
   if (!list.length && bad.length) throw bad[0].e
   const f = plan.flight ? await feedFlights(l, hh, list.filter((o) => o.mode === 'avion'), fresh) : null
   if (f) { list = [...list.filter((o) => o.mode !== 'avion'), ...f.list]; why = (why + ' ' + f.why).trim() }
-  return { iata, offers: bestLegs(list, hh), why }
+  return { iata, offers: bestLegs(list, hh, (x) => legScore(x, hh) + nightGap(x, i)), why }
 }
 async function findStay(t, i, hh, fresh, only) {
   const s = t.stops[i].stay, c = hhCounts(hh), out = addDays(s.from, s.nights); checkDate(s.from)
@@ -457,7 +461,7 @@ async function srcSingle(tripId, kind, i) { // boutons « Chercher » et « Rela
   const ok = await srcOne(tripId, kind, i, false, true)
   if (!ok) { const t = S.trips.find((x) => x.id === tripId), it = t && (kind === 'leg' ? t.legs[i] : t.stops[i]); toast(it && it.miss ? 'Pas d\'offre : ' + it.miss.why + '.' : 'Recherche interrompue.') }
 }
-function dropReal(l) { if (l.booked || !l.opt) return; l.opt = Object.assign({}, l.opt, { real: false, rt: null }); delete l.real }
+function dropReal(l) { if (l.booked || !l.opt) return; l.opt = Object.assign({}, l.opt, { real: false, rt: null }); delete l.real; delete l.solo }
 
 // Un aller payé en aller-retour ne vaut que pour sa date de retour : si elle change, on le remet « à chercher ».
 const syncBase = sync
