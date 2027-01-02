@@ -114,7 +114,9 @@ async function feedFlights(l, hh, list, fresh) {
     const fill = (set, trains) => set.forEach((r) => { if (!r[side].t) r[side].t = bestFeed(r.F, trains, side, r[side].code, h, hh, long) })
     const date = day(may[0]), same = may.filter((r) => day(r) === date), direct = AIR_RAIL[same[0][side].code]
     if (direct) fill(same, await get(direct, date)) // la gare de l'aéroport d'abord : pas de traversée de la ville
-    if (!direct || same.filter((r) => r[side].t).length < Math.min(2, same.length)) fill(same, await get(OMIO[h] || await omioCity(h, city).catch(() => ''), date))
+    // Un vol bien plus court que ceux déjà reliés mérite aussi un train par le centre-ville.
+    const done = same.filter((r) => r[side].t), quick = Math.min(...done.map((r) => r.F.dur))
+    if (!direct || done.length < Math.min(2, same.length) || same.some((r) => !r[side].t && r.F.dur + 300 < quick)) fill(same, await get(OMIO[h] || await omioCity(h, city).catch(() => ''), date))
     const other = may.find((r) => day(r) !== date)
     if (other && !same.some((r) => r[side].t)) fill(may.filter((r) => day(r) === day(other)), await get(direct || OMIO[h], day(other)))
   }
@@ -124,10 +126,14 @@ async function feedFlights(l, hh, list, fresh) {
     const j = joinParts(r.a && r.a.t, r.F, r.b && r.b.t), x = r.x
     return Object.assign({}, x, { dep: fmtTime(j.dep), arr: fmtTime(j.arr), arrDayOffset: j.arrOff, durationMin: j.dur, changes: j.changes, conn: j.conn, depStation: j.depSt, arrStation: j.arrSt, operator: `${feedName(r.a && r.a.t, r.b && r.b.t)} + ${x.operator || 'vol'}`, price: x.price + j.feed, feed: j.feed, parts: j.parts, source: x.source + ' + Omio' })
   })
+  const gapOf = (r) => [r.a && !r.a.t && `${CITIES[l.from].n} → ${CITIES[r.a.h].n}`, r.b && !r.b.t && `${CITIES[r.b.h].n} → ${CITIES[l.to].n}`].filter(Boolean).join(' et '), alone = (r) => { const g = gapOf(r); return Object.assign({}, r.x, { gap: g, note: [`${g} non compris dans ce prix`, r.x.note].filter(Boolean).join(' · ') }) }
+  // Vol sans train le même jour, mais bien plus court que tous les trajets complets : montré aussi, jamais choisi d'office.
+  const quick = Math.min(...out.map((o) => o.durationMin)), extra = out.length ? rows.filter((r) => !fed.includes(r) && r.F.dur + 600 < quick).sort((p, q) => legScore(p.x, hh) - legScore(q.x, hh))[0] : null
+  if (extra) out.push(alone(extra))
   const n = (k) => CITIES[k].n, hop = A && rows.some((r) => r.a) ? `${n(l.from)} → ${n(A.k)}` : B ? `${n(B.k)} → ${n(l.to)}` : ''
   if (out.length) return { list: out, why: `${rows.some((r) => r.a || r.b) ? 'Trajets complets : train (Omio) et vol, correspondance comprise.' : ''}${lost ? ` ${lost} vol${lost > 1 ? 's' : ''} écarté${lost > 1 ? 's' : ''} : pas de train compatible le même jour.` : ''}`.trim() }
   const why = errs.size ? [...errs][0] : groundOk() ? 'aucun train compatible le même jour' : 'vous n\'acceptez ni le train ni le car'
-  return { list: rows.map((r) => { const g = [r.a && !r.a.t && `${n(l.from)} → ${n(r.a.h)}`, r.b && !r.b.t && `${n(r.b.h)} → ${n(l.to)}`].filter(Boolean).join(' et '); return Object.assign({}, r.x, { gap: g, note: [`${g} non compris dans ce prix`, r.x.note].filter(Boolean).join(' · ') }) }), why: rows.length ? `${hop} à prévoir à part : ${why}.` : '' }
+  return { list: rows.map(alone), why: rows.length ? `${hop} à prévoir à part : ${why}.` : '' }
 }
 const ticketOnly = (o) => o.price - (o.feed || 0) // le billet d'avion seul, sans le train
 const feedCost = (l) => (groundOk() ? (hubFor(l.from, l.to) ? 1 : 0) + (hubFor(l.to, l.from) ? 1 : 0) : 0)
@@ -151,6 +157,16 @@ const checkCombi = checkTrip
 checkTrip = function (t, hh, prefs, ignored) {
   const out = checkCombi(t, hh, prefs, ignored), add = (x) => { if (!ignored || !ignored.includes(x.key)) out.push(x) }
   t.legs.forEach((l, i) => { if (l.opt && l.opt.gap && !l.booked) add({ key: `gap-leg-${i}-${l.opt.key}`, level: 'warn', where: { t: 'leg', i }, title: `${l.opt.gap} : à prévoir`, why: `Ce vol part ou arrive par un grand aéroport. Aucun train compatible n'a été trouvé : ajoutez ${l.opt.gap} et son prix.`, fixes: [] }) })
+  // Trajet bien plus long que l'autre sens ou que les autres offres trouvées : on le dit, avec mieux si on l'a.
+  t.legs.forEach((l, i) => {
+    const o = l.opt; if (!o || !o.real || l.booked || o.mode !== 'avion') return
+    const found = (x) => [x.opt && x.opt.real ? x.opt : null, ...(x.real && x.real.date === x.date ? x.real.opts : [])].filter(Boolean), ref = Math.min(...t.legs.filter((x) => x === l || (x.from === l.to && x.to === l.from)).flatMap(found).map((x) => x.dur))
+    if (o.dur < Math.max(ref * 1.5, ref + 360)) return
+    const ticket = isRoundTicket(t, l), best = realLegOpts(l, l.date).filter((x) => prefs.modes[x.mode] && x.dur + 180 < o.dur && (!ticket || (o.half && x.half))).sort((a, b) => !!a.gap - !!b.gap || scoreOpt(a, 'calm', hh, 1440) - scoreOpt(b, 'calm', hh, 1440))[0]
+    add({ key: `slow-${i}-${o.key}`, level: 'warn', where: { t: 'leg', i }, title: `${CITIES[l.from].n} → ${CITIES[l.to].n} : ${fmtDur(o.dur)}, c'est très long`,
+      why: `Un trajet comparable prend ${fmtDur(ref)}. ${best ? 'Une offre déjà trouvée est bien plus courte.' : ticket ? 'Ce retour va avec l\'aller choisi : touchez l\'aller, puis « Relancer », pour comparer d\'autres allers-retours.' : 'Touchez ce trajet, puis « Relancer », pour comparer d\'autres offres.'}`,
+      fixes: best ? [{ label: `Prendre ${fmtTime(best.dep)} → ${fmtTime(best.arrMin)}, ${fmtDur(best.dur)}${best.gap ? ', train à prévoir' : ''}${best.price === o.price ? '' : `, ${euro(Math.abs(best.price - o.price))} de ${best.price > o.price ? 'plus' : 'moins'}`}`, run: (x) => { x.legs[i].opt = Object.assign({}, best) } }] : [] })
+  })
   // Ville de départ prise pour une étape (voyages créés avant la V2.6, ou phrase ambiguë).
   const st = t.stops[0]
   if (canStartFrom(t) && !st.said && CITIES[st.city].cc === CITIES[t.origin].cc && dist(st.city, t.stops[1].city) > 2500) {

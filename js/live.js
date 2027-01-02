@@ -290,7 +290,7 @@ function toLegOpt(o, k, l) {
     door: dur + (mode === 'avion' ? 160 : mode === 'voiture' ? 0 : 40), changes, conn: changes ? num(o.conn) || 45 : 0, price: Math.round(num(o.price) || 0),
     label: [o.operator, o.name].filter(Boolean).join(' · ') || MODES[mode].label, depSt: o.depStation || A.n, arrSt: o.arrStation || B.n,
     cancellable: !!o.cancellable, real: true, url: safeUrl(o.url), source: String(o.source || ''), note: String(o.note || ''), checked: new Date().toISOString(), noPrice: !num(o.price), rt: o.rt || null, agent: o.agent || '', ins: o.ins || null, book: o.book || null, pair: o.pair || null,
-    parts: o.parts || null, feed: o.feed || 0, gap: o.gap || '',
+    parts: o.parts || null, feed: o.feed || 0, gap: o.gap || '', half: !!o.half,
   }
 }
 function toStay(o, st, hh) {

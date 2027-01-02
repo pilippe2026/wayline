@@ -224,12 +224,25 @@ async function skyFlights(l, hh, ret, fresh) {
 /* ---------- Choix des meilleures offres ---------- */
 function legScore(o, hh) {
   const door = (o.durationMin || 0) + (o.mode === 'avion' ? 160 : 40), dep = hm(o.dep) || 0, arr = hm(o.arr) || 0
-  if (S.prefs.priority === 'prix') return o.price
-  if (S.prefs.priority === 'temps') return door + (o.price / Math.max(1, hhCounts(hh).persons)) * 0.1
-  return door + o.changes * 90 + (o.changes && o.conn < 45 ? 60 : 0) + (dep < 420 ? 90 : 0) + (arr >= 1350 || arr < 360 ? 90 : 0) + (o.price / Math.max(1, hhCounts(hh).persons)) * 0.8
+  // Train manquant : ce vol passe après les trajets complets. À prix égal, le plus court d'abord.
+  if (S.prefs.priority === 'prix') return o.price + door * 0.005 + (o.gap ? 5000 : 0)
+  if (S.prefs.priority === 'temps') return door + (o.gap ? 5000 : 0) + (o.price / Math.max(1, hhCounts(hh).persons)) * 0.1
+  return door + (o.gap ? 5000 : 0) + o.changes * 90 + (o.changes && o.conn < 45 ? 60 : 0) + (dep < 420 ? 90 : 0) + (arr >= 1350 || arr < 360 ? 90 : 0) + (o.price / Math.max(1, hhCounts(hh).persons)) * 0.8
 }
-function bestLegs(list, hh) {
-  const s = mergeSame(list, (o) => [o.mode, o.dep, o.arr, o.changes, o.parts ? o.name : norm(o.operator).slice(0, 4), o.back ? o.back.dep : ''].join('|'), (o) => o.price).sort((a, b) => legScore(a, hh) - legScore(b, hh))
+// Aller-retour : on juge les deux sens. Retour pas encore connu : supposé aussi long que l'aller.
+function tripScore(o, hh, l) {
+  const b = o.back, h = b && l && groundOk() && hubFor(l.from, l.to), late = h && hubIds(h.k).includes(stCode(b.arrStation)) && hm(b.arr) > 1215 // arrivée trop tardive pour rentrer en train le soir même
+  return legScore(o, hh) + (b ? legScore(b, hh) + (late ? 400 : 0) : legScore(Object.assign({}, o, { gap: '' }), hh))
+}
+// Même aller, plusieurs retours (Skyscanner) : un seul aller proposé, avec ses retours possibles du meilleur au moins bon.
+function foldBacks(list, hh, l) {
+  const m = new Map(), out = []
+  for (const o of list) { if (!o.back) { out.push(o); continue } const k = [o.dep, o.arr, o.arrDayOffset, o.name || o.operator].join('|'); if (!m.has(k)) m.set(k, []); m.get(k).push(o) }
+  for (const g of m.values()) { g.sort((a, b) => tripScore(a, hh, l) - tripScore(b, hh, l)); const keep = new Set(g.slice(0, 4)); keep.add(g.reduce((a, b) => (b.price < a.price ? b : a))); out.push(Object.assign({}, g[0], { backs: [...keep].map((x) => x.back) })) }
+  return out
+}
+function bestLegs(list, hh, score = legScore) {
+  const s = mergeSame(list, (o) => [o.mode, o.dep, o.arr, o.changes, o.parts ? o.name : norm(o.operator).slice(0, 4), o.back ? o.back.dep : ''].join('|'), (o) => o.price).sort((a, b) => score(a, hh) - score(b, hh))
   if (!s.length) return []
   const ins = (list.find((o) => o.ins) || {}).ins // l'avis de Google sur ce trajet vaut pour tous les vols, quel que soit le site
   s.forEach((o, i) => { if (o.mode === 'avion' && ins) s[i] = Object.assign({}, o, { ins: Object.assign({}, ins, { p: ticketOnly(o) }) }) })
@@ -303,8 +316,8 @@ async function findLeg(t, i, hh, fresh, only) {
   const out = outboundOf(t, i)
   if (out >= 0) { // retour d'un aller-retour : les retours possibles avec l'aller choisi
     const o = t.legs[out].opt
-    const half = ticketOnly(o), fin = (x) => Object.assign({}, x, { token: null, ins: null, price: Math.max(1, x.price - half), note: [`Aller-retour : ${euro(ticketOnly(x))} au total${x.feed ? ' pour les vols' : ''}, à réserver ensemble`, x.note].filter(Boolean).join(' · ') })
-    if (o.rt.back) { const f = await feedFlights(l, hh, [o.rt.back], fresh); return { iata, offers: (f.list.length ? f.list : [o.rt.back]).map(fin), why: 'Retour compris dans le billet aller-retour choisi. ' + f.why } }
+    const half = ticketOnly(o), fin = (x) => Object.assign({}, x, { token: null, ins: null, half: true, price: Math.max(1, x.price - half), note: [`Aller-retour : ${euro(ticketOnly(x))} au total${x.feed ? ' pour les vols' : ''}, à réserver ensemble`, x.note].filter(Boolean).join(' · ') })
+    if (o.rt.back) { const backs = o.rt.backs || [o.rt.back], f = await feedFlights(l, hh, backs, fresh); return { iata, offers: bestLegs(f.list.length ? f.list : backs, hh).map(fin), why: `${backs.length > 1 ? 'Retours possibles avec l\'aller choisi.' : 'Retour compris dans le billet aller-retour choisi.'} ` + f.why } }
     const p = Object.assign(await flightParams(t.legs[out], hh, l.date), { departure_token: o.rt.token })
     const f = await feedFlights(l, hh, await srcCached('retour', p, flightOffers, fresh), fresh)
     return { iata, offers: bestLegs(f.list, hh).map(fin), why: ('Prix de l\'aller-retour, partagé entre l\'aller et le retour. ' + f.why).trim() }
@@ -316,8 +329,8 @@ async function findLeg(t, i, hh, fresh, only) {
     if (wantSky(false)) sites.push({ n: 'Skyscanner', run: () => skyFlights(l, hh, ret, fresh) })
     const { list, bad, why } = await compare(sites)
     if (!list.length && bad.length) throw bad[0].e
-    const f = await feedFlights(l, hh, list, fresh)
-    return { iata, offers: bestLegs(f.list, hh).map((x) => Object.assign({}, x, { price: ticketOnly(x) / 2 + (x.feed || 0), note: [`Aller-retour ${x.back ? '' : 'dès '}${euro(ticketOnly(x))} au total${x.feed ? ' pour les vols' : ''}, à réserver ensemble`, x.note].filter(Boolean).join(' · '), back: null, rt: { token: x.token, back: x.back || null, out: l.date, ret, low: ticketOnly(x) } })), why: (why + ' Prix de l\'aller-retour, partagé entre l\'aller et le retour. ' + f.why).trim() }
+    const f = await feedFlights(l, hh, foldBacks(list, hh, l), fresh)
+    return { iata, offers: bestLegs(f.list, hh, (x) => tripScore(x, hh, l)).map((x) => Object.assign({}, x, { price: ticketOnly(x) / 2 + (x.feed || 0), note: [`Aller-retour ${x.back ? '' : 'dès '}${euro(ticketOnly(x))} au total${x.feed ? ' pour les vols' : ''}, à réserver ensemble`, x.note].filter(Boolean).join(' · '), back: null, backs: null, rt: { token: x.token, back: x.back || null, backs: x.backs || null, out: l.date, ret, low: ticketOnly(x) } })), why: (why + ' Prix de l\'aller-retour, partagé entre l\'aller et le retour. ' + f.why).trim() }
   }
   const plan = legPlan(l), jobs = []
   const google = { n: 'Google Flights', run: async () => srcCached('vol', await flightParams(l, hh), flightOffers, fresh) }
