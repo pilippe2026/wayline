@@ -47,3 +47,5 @@ jobs:
         run: node tests/test_v27.js
       - name: Ce que Wayline fait gagner, calculé sur les vraies offres
         run: node tests/test_v28.js
+      - name: Un trajet trop long raccourci d'un seul geste
+        run: node tests/test_v29.js

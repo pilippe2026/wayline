@@ -192,7 +192,7 @@ function sync(trip, hh, reprice) {
   trip.legs.forEach((l, i) => {
     const exp = legExpectedDate(trip, i)
     if (l.booked) return
-    if (!l.opt || l.date !== exp || reprice) { l.opt = pickSame(legOptions(l.from, l.to, exp, hh), l.opt); l.date = exp }
+    if (!l.opt || l.date !== exp || reprice) { l.opt = pickSame(legOptions(l.from, l.to, exp, hh), l.opt); l.date = exp; delete l.solo }
   })
   trip.stops.forEach((st, i) => {
     if (!st.stay || st.stay.booked) return

@@ -1,0 +1,8 @@
+WAYLINE V2.9 – UN TRAJET TROP LONG, RACCOURCI D'UN GESTE
+
+- Un trajet anormalement long est signalé en haut du voyage, dans tous les onglets.
+- Un seul bouton, « Trouver un trajet plus court » : Wayline cherche un meilleur aller-retour, puis à défaut
+  deux allers simples, à l'aller comme au retour, et pose le résultat à votre place.
+- Le message donne le temps gagné et la différence de prix. « Annuler » remet le trajet d'avant.
+- Le voyage ne change que si c'est nettement plus court, sans créer de conflit. Sinon, il est gardé, et c'est dit.
+- Le nombre de recherches est annoncé avant, et ce qui a déjà été cherché est réutilisé.
